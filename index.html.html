@@ -1,0 +1,1216 @@
+<!DOCTYPE html>
+<html lang="ru" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="theme-color" content="#FAFAFA">
+    <title>Слово дня — Мобильное приложение</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        html, body {
+            height: 100dvh;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            overscroll-behavior: none;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        .pt-safe {
+            padding-top: max(0.85rem, env(safe-area-inset-top));
+        }
+        .pb-safe {
+            padding-bottom: max(0.6rem, env(safe-area-inset-bottom));
+        }
+        /* Физический свайп карточки без конфликтов с системным скроллом */
+        #active-swipe-card {
+            touch-action: none;
+            will-change: transform, opacity;
+            cursor: grab;
+        }
+        #active-swipe-card:active {
+            cursor: grabbing;
+        }
+        @keyframes cardPop {
+            0% { opacity: 0; transform: scale(0.95) translateY(8px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .animate-card-pop {
+            animation: cardPop 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+    </style>
+</head>
+<body class="bg-zinc-200 dark:bg-black text-zinc-900 dark:text-zinc-100 font-sans flex justify-center">
+
+    <!-- Мобильный контейнер (на смартфоне на весь экран, на десктопе по центру 430px) -->
+    <div id="app-root" class="w-full max-w-[430px] h-[100dvh] bg-[#FAFAFA] dark:bg-[#0D0D0F] sm:border-x border-zinc-200/80 dark:border-zinc-800/80 flex flex-col relative overflow-hidden shadow-2xl">
+
+        <!-- Компактное всплывающее уведомление (Toast) -->
+        <div id="toast-box" class="pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[88%] max-w-[380px] flex justify-center"></div>
+
+        <!-- Минималистичная верхняя шапка -->
+        <header class="shrink-0 pt-safe pb-2.5 px-5 flex items-center justify-between border-b border-zinc-200/70 dark:border-zinc-800/70 bg-[#FAFAFA]/90 dark:bg-[#0D0D0F]/90 backdrop-blur-md z-20">
+            <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 flex items-center justify-center font-extrabold text-sm tracking-tight">
+                    СД
+                </div>
+                <div>
+                    <h1 class="text-base font-bold tracking-tight leading-none">Слово дня</h1>
+                    <span id="header-subtitle" class="text-[11px] text-zinc-400 dark:text-zinc-500 font-medium block mt-0.5">Свайпай слова</span>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <!-- Счетчик дня -->
+                <div class="h-9 px-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 flex items-center gap-1.5 text-xs font-semibold">
+                    <span class="text-amber-500">🔥</span>
+                    <span id="daily-counter">3</span>
+                    <span class="text-zinc-400 font-normal">сегодня</span>
+                </div>
+
+                <!-- Переключатель темы -->
+                <button type="button" onclick="toggleTheme()" class="w-9 h-9 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-300 active:scale-90 transition" aria-label="Сменить тему">
+                    <svg class="w-4 h-4 hidden dark:block" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+                    <svg class="w-4 h-4 block dark:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- ================= ВКЛАДКА 1: КАРТОЧКИ (СТОПКА + СВАЙПЫ) ================= -->
+        <main id="view-cards" class="flex-1 flex flex-col justify-between px-4 pt-3 pb-3 overflow-hidden">
+            
+            <!-- Верхняя строка статуса стопки -->
+            <div class="flex items-center justify-between px-1 text-xs text-zinc-400 dark:text-zinc-500 font-medium">
+                <span>← В архив</span>
+                <span id="deck-remaining-label" class="text-zinc-500 dark:text-zinc-400 font-semibold">Осталось: 20</span>
+                <span>В словник →</span>
+            </div>
+
+            <!-- Контейнер стопки карточек -->
+            <div class="relative flex-1 my-3 flex items-center justify-center">
+                
+                <!-- Фоновая (следующая) карточка в стопке -->
+                <div id="next-card-preview" class="absolute inset-x-3 top-3 bottom-0 rounded-3xl bg-white/70 dark:bg-zinc-900/60 border border-zinc-200/70 dark:border-zinc-800/70 scale-[0.96] translate-y-2 pointer-events-none transition-all duration-200 flex flex-col justify-center p-6 opacity-80">
+                    <div class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-2" id="next-card-tag"></div>
+                    <div class="text-2xl font-extrabold tracking-tight text-zinc-400 dark:text-zinc-600" id="next-card-word"></div>
+                </div>
+
+                <!-- Активная верхняя свайпаемая карточка -->
+                <article id="active-swipe-card" class="relative w-full h-full max-h-[460px] rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 shadow-xl shadow-zinc-900/5 dark:shadow-black/50 p-6 flex flex-col justify-between z-10">
+                    
+                    <!-- Зеленый штамп: В СЛОВНИК (при свайпе вправо) -->
+                    <div id="stamp-right" class="pointer-events-none opacity-0 absolute top-6 left-6 z-30 px-3.5 py-1.5 rounded-xl border-[2.5px] border-emerald-500 bg-white/95 dark:bg-zinc-900/95 text-emerald-600 dark:text-emerald-400 font-extrabold text-xs tracking-widest uppercase -rotate-12 shadow-sm">
+                        В СЛОВНИК ✓
+                    </div>
+
+                    <!-- Янтарный штамп: В АРХИВ (при свайпе влево) -->
+                    <div id="stamp-left" class="pointer-events-none opacity-0 absolute top-6 right-6 z-30 px-3.5 py-1.5 rounded-xl border-[2.5px] border-amber-500 bg-white/95 dark:bg-zinc-900/95 text-amber-600 dark:text-amber-400 font-extrabold text-xs tracking-widest uppercase rotate-12 shadow-sm">
+                        В АРХИВ →
+                    </div>
+
+                    <!-- Верх карточки: часть речи + пометка + кнопка озвучки -->
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <span id="card-pos" class="text-xs font-semibold text-zinc-400 dark:text-zinc-500">сущ.</span>
+                            <span class="w-1 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700"></span>
+                            <span id="card-tag" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
+                                Старинное
+                            </span>
+                        </div>
+
+                        <button type="button" id="speak-btn" onclick="speakActiveWord(event)" onpointerdown="event.stopPropagation()" class="w-10 h-10 rounded-full bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 flex items-center justify-center active:scale-90 transition" aria-label="Произнести слово">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg>
+                        </button>
+                    </div>
+
+                    <!-- Центр карточки: крупное слово с ударением и лаконичное значение -->
+                    <div class="my-auto py-4">
+                        <h2 id="card-word" class="text-[34px] leading-tight font-extrabold tracking-tight text-zinc-900 dark:text-white break-words mb-4">
+                            БЛАГОЛЕ́ПИЕ
+                        </h2>
+                        <p id="card-definition" class="text-[17px] leading-snug font-medium text-zinc-700 dark:text-zinc-200">
+                            Величественная, торжественная красота и гармония, вызывающие светлое чувство.
+                        </p>
+                    </div>
+
+                    <!-- Низ карточки: один емкий пример использования -->
+                    <div class="pt-4 border-t border-zinc-100 dark:border-zinc-800/80">
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 block mb-1">Пример</span>
+                        <p id="card-example" class="text-sm leading-relaxed text-zinc-500 dark:text-zinc-400 italic">
+                            «Осенний лес в тихий солнечный полдень поражал своим золотым благолепием».
+                        </p>
+                    </div>
+                </article>
+
+                <!-- Экран окончания стопки (когда все слова рассортированы) -->
+                <div id="deck-empty-card" class="hidden w-full h-full max-h-[460px] rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-7 flex flex-col items-center justify-center text-center">
+                    <div class="w-14 h-14 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-2xl mb-4">
+                        ✓
+                    </div>
+                    <h3 class="text-xl font-bold mb-1.5">Все слова разобраны!</h3>
+                    <p class="text-sm text-zinc-500 dark:text-zinc-400 mb-6 max-w-[260px] leading-relaxed">
+                        Отличная работа. Закрепи сохраненные слова в «Ревью» или запусти стопку заново.
+                    </p>
+                    <div class="w-full space-y-2.5">
+                        <button type="button" onclick="switchTab('review')" class="w-full h-12 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-semibold text-sm active:scale-95 transition">
+                            Начать Ревью
+                        </button>
+                        <button type="button" onclick="resetDeckOnly()" class="w-full h-11 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-medium text-sm active:scale-95 transition">
+                            Обновить стопку слов
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Компактная панель быстрых действий под большой палец -->
+            <div id="swipe-controls-bar" class="shrink-0 flex items-center gap-2.5 pt-1">
+                <button type="button" onclick="triggerSwipe('left')" class="flex-1 h-12 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-amber-600 dark:text-amber-400 font-semibold text-sm flex items-center justify-center gap-1.5 active:scale-95 transition shadow-sm">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+                    <span>В архив</span>
+                </button>
+
+                <button type="button" id="undo-btn" onclick="undoLastAction()" class="w-12 h-12 shrink-0 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 flex items-center justify-center active:scale-90 transition shadow-sm disabled:opacity-35" aria-label="Отменить последний свайп">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"></path></svg>
+                </button>
+
+                <button type="button" onclick="triggerSwipe('right')" class="flex-1 h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm flex items-center justify-center gap-1.5 active:scale-95 transition shadow-sm shadow-emerald-600/20">
+                    <span>В словник</span>
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+                </button>
+            </div>
+        </main>
+
+        <!-- ================= ВКЛАДКА 2: СЛОВНИК (СОХРАНЕННЫЕ) ================= -->
+        <section id="view-slovnik" class="hidden flex-1 overflow-y-auto no-scrollbar px-4 pt-4 pb-6">
+            <div class="flex items-center justify-between mb-3">
+                <div>
+                    <h2 class="text-xl font-bold tracking-tight">Мой словник</h2>
+                    <p class="text-xs text-zinc-400 dark:text-zinc-500">Твой активный словарный запас</p>
+                </div>
+                <span id="slovnik-total-pill" class="px-2.5 py-1 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
+                    3 слова
+                </span>
+            </div>
+
+            <!-- Поиск по словнику -->
+            <div class="relative mb-4">
+                <input type="text" id="slovnik-search" oninput="renderSlovnikList()" placeholder="Поиск слова или значения..." class="w-full h-11 pl-10 pr-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 text-sm focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-600 transition">
+                <svg class="w-4 h-4 text-zinc-400 absolute left-3.5 top-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+            </div>
+
+            <div id="slovnik-list" class="space-y-2.5"></div>
+
+            <div id="slovnik-empty" class="hidden text-center py-16 px-4">
+                <p class="text-sm font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Словник пока пуст</p>
+                <p class="text-xs text-zinc-400 mb-4">Свайпай карточки вправо, чтобы сохранять слова сюда.</p>
+                <button type="button" onclick="switchTab('cards')" class="px-4 py-2.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold">
+                    К карточкам
+                </button>
+            </div>
+        </section>
+
+        <!-- ================= ВКЛАДКА 3: АРХИВ (СМАХНУТЫЕ ВЛЕВО) ================= -->
+        <section id="view-archive" class="hidden flex-1 overflow-y-auto no-scrollbar px-4 pt-4 pb-6">
+            <div class="flex items-center justify-between mb-3">
+                <div>
+                    <h2 class="text-xl font-bold tracking-tight">Архив</h2>
+                    <p class="text-xs text-zinc-400 dark:text-zinc-500">Слова, смахнутые влево</p>
+                </div>
+                <span id="archive-total-pill" class="px-2.5 py-1 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 text-xs font-bold">
+                    2 слова
+                </span>
+            </div>
+
+            <div id="archive-list" class="space-y-2.5"></div>
+
+            <div id="archive-empty" class="hidden text-center py-16 px-4">
+                <p class="text-sm font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Архив пуст</p>
+                <p class="text-xs text-zinc-400 mb-4">Слова, смахнутые влево, попадают сюда — ничего не теряется.</p>
+                <button type="button" onclick="switchTab('cards')" class="px-4 py-2.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold">
+                    К карточкам
+                </button>
+            </div>
+        </section>
+
+        <!-- ================= ВКЛАДКА 4: РЕВЬЮ (ТРЕНИРОВКА ПАМЯТИ) ================= -->
+        <section id="view-review" class="hidden flex-1 flex flex-col justify-between px-4 pt-4 pb-4 overflow-hidden">
+            
+            <!-- Активная сессия ревью -->
+            <div id="review-session-box" class="flex-1 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-2">
+                        <span>Ревью словника</span>
+                        <span id="review-progress-text">1 / 5</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-zinc-200 dark:bg-zinc-800 rounded-full overflow-hidden">
+                        <div id="review-progress-bar" class="h-full bg-zinc-900 dark:bg-white transition-all duration-300" style="width: 20%"></div>
+                    </div>
+                </div>
+
+                <!-- Карточка-вопрос -->
+                <div onclick="revealReviewAnswer()" class="my-4 flex-1 max-h-[410px] rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 shadow-lg shadow-zinc-900/5 p-6 flex flex-col justify-between cursor-pointer active:scale-[0.99] transition">
+                    <div class="flex items-center justify-between">
+                        <span id="review-card-tag" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
+                            Старинное
+                        </span>
+                        <button type="button" onclick="speakReviewWord(event)" class="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 flex items-center justify-center">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg>
+                        </button>
+                    </div>
+
+                    <div class="my-auto text-center py-4">
+                        <span class="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold block mb-2">Вспомни значение слова</span>
+                        <h3 id="review-word-title" class="text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+                            БЛАГОЛЕ́ПИЕ
+                        </h3>
+                    </div>
+
+                    <!-- Скрытый до нажатия ответ -->
+                    <div id="review-answer-area" class="hidden pt-4 border-t border-zinc-100 dark:border-zinc-800 animate-card-pop">
+                        <p id="review-word-def" class="text-sm font-medium text-zinc-800 dark:text-zinc-200 leading-snug mb-2"></p>
+                        <p id="review-word-ex" class="text-xs text-zinc-500 dark:text-zinc-400 italic"></p>
+                    </div>
+
+                    <div id="review-tap-hint" class="text-center text-xs font-medium text-zinc-400 dark:text-zinc-500 pt-2">
+                        Нажми на карточку, чтобы проверить себя
+                    </div>
+                </div>
+
+                <!-- Кнопки управления в Ревью -->
+                <div class="shrink-0">
+                    <button type="button" id="review-reveal-btn" onclick="revealReviewAnswer()" class="w-full h-12 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-semibold text-sm active:scale-95 transition">
+                        Показать значение
+                    </button>
+
+                    <div id="review-grade-btns" class="hidden grid grid-cols-2 gap-2.5">
+                        <button type="button" onclick="gradeReviewCard(false)" class="h-12 rounded-2xl bg-amber-500/15 text-amber-700 dark:text-amber-400 font-semibold text-sm active:scale-95 transition">
+                            Повторить
+                        </button>
+                        <button type="button" onclick="gradeReviewCard(true)" class="h-12 rounded-2xl bg-emerald-600 text-white font-semibold text-sm active:scale-95 transition">
+                            Помню ✓
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Экран итогов сессии ревью -->
+            <div id="review-summary-box" class="hidden flex-1 flex flex-col items-center justify-center text-center px-4">
+                <div class="w-16 h-16 rounded-3xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-3xl mb-4">
+                    🎯
+                </div>
+                <h3 class="text-2xl font-extrabold tracking-tight mb-1.5">Ревью завершено!</h3>
+                <p id="review-summary-stats" class="text-sm text-zinc-500 dark:text-zinc-400 mb-6 max-w-[270px] leading-relaxed">
+                    Ты уверенно вспомнил 5 из 5 слов.
+                </p>
+                <div class="w-full max-w-[280px] space-y-2.5">
+                    <button type="button" onclick="startReviewSession()" class="w-full h-12 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-semibold text-sm active:scale-95 transition">
+                        Пройти еще раз
+                    </button>
+                    <button type="button" onclick="switchTab('cards')" class="w-full h-11 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-medium text-sm active:scale-95 transition">
+                        К карточкам
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Нижняя навигация (4 чистые вкладки) -->
+        <nav class="shrink-0 bg-white/95 dark:bg-[#0D0D0F]/95 backdrop-blur-md border-t border-zinc-200/80 dark:border-zinc-800/80 px-2 pt-1.5 pb-safe flex items-center justify-around z-30">
+            <button type="button" onclick="switchTab('cards')" id="tab-btn-cards" class="flex-1 h-12 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
+                <span>Карточки</span>
+            </button>
+
+            <button type="button" onclick="switchTab('slovnik')" id="tab-btn-slovnik" class="flex-1 h-12 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition">
+                <div class="relative">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"></path></svg>
+                    <span id="badge-slovnik" class="absolute -top-1 -right-3 min-w-[16px] h-4 px-1 rounded-full bg-emerald-600 text-white text-[10px] font-bold flex items-center justify-center">3</span>
+                </div>
+                <span>Словник</span>
+            </button>
+
+            <button type="button" onclick="switchTab('archive')" id="tab-btn-archive" class="flex-1 h-12 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition">
+                <div class="relative">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"></path></svg>
+                    <span id="badge-archive" class="absolute -top-1 -right-3 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-white text-[10px] font-bold flex items-center justify-center">2</span>
+                </div>
+                <span>Архив</span>
+            </button>
+
+            <button type="button" onclick="switchTab('review')" id="tab-btn-review" class="flex-1 h-12 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                <span>Ревью</span>
+            </button>
+        </nav>
+
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. БАЗА ВЫРАЗИТЕЛЬНЫХ РУССКИХ И СТАРИННЫХ СЛОВ (25 СЛОВ)
+        // =========================================================================
+        const WORDS = [
+            {
+                id: 1,
+                word: "БЛАГОЛЕ́ПИЕ",
+                plain: "Благолепие",
+                pos: "сущ.",
+                tag: "Старинное",
+                def: "Величественная, торжественная красота и гармония, вызывающие светлое чувство.",
+                ex: "«Осенний лес в тихий солнечный полдень поражал своим золотым благолепием»."
+            },
+            {
+                id: 2,
+                word: "И́СПОДВОЛЬ",
+                plain: "Исподволь",
+                pos: "нареч.",
+                tag: "Старинное",
+                def: "Постепенно, понемногу, не сразу, незаметно для окружающих.",
+                ex: "«Настоящее доверие выстраивается исподволь, через десятки мелких поступков»."
+            },
+            {
+                id: 3,
+                word: "ОТРА́ДА",
+                plain: "Отрада",
+                pos: "сущ.",
+                tag: "Редкое",
+                def: "Утешение, душевное облегчение и тихая радость, согревающая сердце.",
+                ex: "«Вечерняя прогулка у реки после шумного дня была для него настоящей отрадой»."
+            },
+            {
+                id: 4,
+                word: "ЭКИВО́КИ",
+                plain: "Экивоки",
+                pos: "сущ.",
+                tag: "Книжное",
+                def: "Двусмысленные намеки, увертки и недомолвки вместо прямого ответа.",
+                ex: "«Говорите прямо, без всяких экивоков — мы готовы услышать правду»."
+            },
+            {
+                id: 5,
+                word: "ТЩЕТА́",
+                plain: "Тщета",
+                pos: "сущ.",
+                tag: "Старинное",
+                def: "Напрасность, бесполезность и суетность каких-либо усилий или надежд.",
+                ex: "«Осознав тщету попыток спорить, он молча улыбнулся и сменил тему»."
+            },
+            {
+                id: 6,
+                word: "РАДЕ́НИЕ",
+                plain: "Радение",
+                pos: "сущ.",
+                tag: "Старинное",
+                def: "Усердие, искреннее старание и забота о важном деле.",
+                ex: "«С таким радением и любовью к ремеслу мастер подходил к каждой детали»."
+            },
+            {
+                id: 7,
+                word: "ВЗЫСКА́ТЕЛЬНЫЙ",
+                plain: "Взыскательный",
+                pos: "прил.",
+                tag: "Книжное",
+                def: "Строгий, требовательный, обладающий тонким вкусом и высокими критериями.",
+                ex: "«Книга придется по душе даже самому взыскательному читателю»."
+            },
+            {
+                id: 8,
+                word: "ПЕРИПЕ́ТИЯ",
+                plain: "Перипетия",
+                pos: "сущ.",
+                tag: "Книжное",
+                def: "Внезапный поворот событий, неожиданное осложнение в жизни или сюжете.",
+                ex: "«Читатели с замиранием сердца следили за всеми перипетиями судьбы героя»."
+            },
+            {
+                id: 9,
+                word: "СУЕМУ́ДРИЕ",
+                plain: "Суемудрие",
+                pos: "сущ.",
+                tag: "Старинное",
+                def: "Ложная, показная мудрость; бесплодное умствование о пустяках.",
+                ex: "«За громкими терминами в статье скрывалось обычное суемудрие»."
+            },
+            {
+                id: 10,
+                word: "НЕ́ГА",
+                plain: "Нега",
+                pos: "сущ.",
+                tag: "Старинное",
+                def: "Состояние полного покоя, приятного расслабления, блаженства и уюта.",
+                ex: "«Утреннее солнце заливало комнату, и не хотелось покидать сладкую негу»."
+            },
+            {
+                id: 11,
+                word: "ЧЕРТО́Г",
+                plain: "Чертог",
+                pos: "сущ.",
+                tag: "Старинное",
+                def: "Пышный дворец или величественное пространство («чертоги разума»).",
+                ex: "«Зимний лес напоминал сказочный хрустальный чертог в лунном свете»."
+            },
+            {
+                id: 12,
+                word: "БЛАГОВОЛИ́ТЬ",
+                plain: "Благоволить",
+                pos: "глагол",
+                tag: "Старинное",
+                def: "Относиться с симпатией, доброжелательностью и покровительством.",
+                ex: "«Удача явно благоволила смелым путешественникам в тот день»."
+            },
+            {
+                id: 13,
+                word: "УПОВА́НИЕ",
+                plain: "Упование",
+                pos: "сущ.",
+                tag: "Старинное",
+                def: "Твердая, светлая надежда и вера в благополучный исход.",
+                ex: "«Все их упования на скорое возвращение домой наконец оправдались»."
+            },
+            {
+                id: 14,
+                word: "СВЕ́ТОЧ",
+                plain: "Светоч",
+                pos: "сущ.",
+                tag: "Старинное",
+                def: "Источник истины, знания, просвещения и вдохновения.",
+                ex: "«Книги во все времена оставались светочем разума и культуры»."
+            },
+            {
+                id: 15,
+                word: "ЛИХОЛЕ́ТЬЕ",
+                plain: "Лихолетье",
+                pos: "сущ.",
+                tag: "Старинное",
+                def: "Тяжелое, суровое время испытаний, бедствий и потрясений.",
+                ex: "«Пройдя через лихолетье, люди особенно ценили мирный хлеб и тишину»."
+            },
+            {
+                id: 16,
+                word: "СПОДВИ́ЖНИК",
+                plain: "Сподвижник",
+                pos: "сущ.",
+                tag: "Книжное",
+                def: "Верный соратник и единомышленник, разделяющий общий путь и труды.",
+                ex: "«Вокруг ученого собрался кружок преданных сподвижников»."
+            },
+            {
+                id: 17,
+                word: "ВЕЛЕРЕЧИ́ВЫЙ",
+                plain: "Велеречивый",
+                pos: "прил.",
+                tag: "Книжное",
+                def: "Многословный, напыщенный, склонный к витиеватым фразам без сути.",
+                ex: "«Вместо короткого тоста он произнес длинную велеречивую речь»."
+            },
+            {
+                id: 18,
+                word: "РАЧИ́ТЕЛЬНЫЙ",
+                plain: "Рачительный",
+                pos: "прил.",
+                tag: "Редкое",
+                def: "Старательный, бережливый и разумно заботящийся о деле или хозяйстве.",
+                ex: "«Благодаря рачительному подходу проект завершили раньше срока»."
+            },
+            {
+                id: 19,
+                word: "ПО́ПРИЩЕ",
+                plain: "Поприще",
+                pos: "сущ.",
+                tag: "Книжное",
+                def: "Сфера деятельности, жизненная дорога или область применения талантов.",
+                ex: "«После работы инженером он решил попробовать себя на новом поприще»."
+            },
+            {
+                id: 20,
+                word: "КА́ВЕРЗА",
+                plain: "Каверза",
+                pos: "сущ.",
+                tag: "Редкое",
+                def: "Хитрая проделка, скрытый подвох или запутанная интрига.",
+                ex: "«В этом на первый взгляд простом договоре явно скрывалась каверза»."
+            },
+            {
+                id: 21,
+                word: "КВИНТЭССЕ́НЦИЯ",
+                plain: "Квинтэссенция",
+                pos: "сущ.",
+                tag: "Книжное",
+                def: "Самая главная, чистая сущность чего-либо; концентрированный итог.",
+                ex: "«Эта книга стала квинтэссенцией его тридцатилетних наблюдений»."
+            },
+            {
+                id: 22,
+                word: "АМБИВАЛЕ́НТНЫЙ",
+                plain: "Амбивалентный",
+                pos: "прил.",
+                tag: "Книжное",
+                def: "Двойственный; вызывающий два противоположных чувства одновременно.",
+                ex: "«Финал фильма оставляет амбивалентное послевкусие»."
+            },
+            {
+                id: 23,
+                word: "КАТА́РСИС",
+                plain: "Катарсис",
+                pos: "сущ.",
+                tag: "Книжное",
+                def: "Душевное очищение и просветление после сильного переживания.",
+                ex: "«Зрители выходили из зала в тишине, пережив настоящий катарсис»."
+            },
+            {
+                id: 24,
+                word: "САМОБЫ́ТНЫЙ",
+                plain: "Самобытный",
+                pos: "прил.",
+                tag: "Редкое",
+                def: "Своеобразный, неповторимый, не похожий ни на кого другого.",
+                ex: "«У этого режиссера удивительно самобытный визуальный почерк»."
+            },
+            {
+                id: 25,
+                word: "ПРОЗРЕ́НИЕ",
+                plain: "Прозрение",
+                pos: "сущ.",
+                tag: "Книжное",
+                def: "Внезапное, ясное понимание истины или сути происходящего.",
+                ex: "«Ответ пришел как внезапное прозрение во время утренней прогулки»."
+            }
+        ];
+
+        // =========================================================================
+        // 2. СОСТОЯНИЕ И ПРЕДЗАПОЛНЕНИЕ ПРИ ПЕРВОМ ЗАПУСКЕ
+        // =========================================================================
+        const STORAGE_KEY = 'slovo_dnya_clean_final_v1';
+
+        let state = {
+            deckIds: [],          // Очередь карточек на главном экране
+            slovnikIds: [],       // Словник (свайп вправо)
+            archiveIds: [],       // Архив (свайп влево)
+            todayCount: 3,        // Счетчик дня
+            lastDate: '',
+            theme: 'light'
+        };
+
+        let historyStack = [];    // История свайпов для кнопки отмены (↺)
+        let isAnimating = false;
+        let currentTab = 'cards';
+
+        // Переменные для сессии Ревью
+        let reviewQueue = [];
+        let reviewTotal = 0;
+        let reviewRemembered = 0;
+        let reviewRevealed = false;
+
+        function getTodayStr() {
+            const d = new Date();
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+
+        function initDefaultState() {
+            // Предзаполняем: 3 слова в Словнике, 2 в Архиве, остальные 20 в стопке
+            state.slovnikIds = [1, 2, 3];      // Благолепие, Исподволь, Отрада
+            state.archiveIds = [4, 5];         // Экивоки, Тщета
+            state.deckIds = WORDS.filter(w => ![1, 2, 3, 4, 5].includes(w.id)).map(w => w.id);
+            state.todayCount = 3;
+            state.lastDate = getTodayStr();
+            state.theme = 'light';
+        }
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) {
+                    initDefaultState();
+                    saveState();
+                    return;
+                }
+                const parsed = JSON.parse(raw);
+                state = { ...state, ...parsed };
+
+                const today = getTodayStr();
+                if (state.lastDate !== today) {
+                    state.todayCount = 0;
+                    state.lastDate = today;
+                }
+            } catch (err) {
+                initDefaultState();
+            }
+            applyTheme();
+            updateBadges();
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            } catch (err) {
+                console.warn('Storage error:', err);
+            }
+            updateBadges();
+        }
+
+        function getWordById(id) {
+            return WORDS.find(w => w.id === id);
+        }
+
+        // =========================================================================
+        // 3. ОТРИСОВКА СТОПКИ КАРТОЧЕК И ТИНДЕР-СВАЙПЫ (POINTER EVENTS)
+        // =========================================================================
+        function renderDeck(animatePop = false) {
+            const cardEl = document.getElementById('active-swipe-card');
+            const nextEl = document.getElementById('next-card-preview');
+            const emptyEl = document.getElementById('deck-empty-card');
+            const controlsEl = document.getElementById('swipe-controls-bar');
+            const remainingLabel = document.getElementById('deck-remaining-label');
+            const undoBtn = document.getElementById('undo-btn');
+
+            undoBtn.disabled = historyStack.length === 0;
+            remainingLabel.textContent = `Осталось: ${state.deckIds.length}`;
+
+            if (state.deckIds.length === 0) {
+                cardEl.classList.add('hidden');
+                nextEl.classList.add('hidden');
+                controlsEl.classList.add('hidden');
+                emptyEl.classList.remove('hidden');
+                return;
+            }
+
+            emptyEl.classList.add('hidden');
+            cardEl.classList.remove('hidden');
+            controlsEl.classList.remove('hidden');
+
+            // Сброс трансформации верхней карточки
+            cardEl.style.transition = 'none';
+            cardEl.style.transform = 'translate3d(0, 0, 0) rotate(0deg)';
+            cardEl.style.opacity = '1';
+            document.getElementById('stamp-right').style.opacity = '0';
+            document.getElementById('stamp-left').style.opacity = '0';
+
+            if (animatePop) {
+                cardEl.classList.remove('animate-card-pop');
+                void cardEl.offsetWidth;
+                cardEl.classList.add('animate-card-pop');
+            }
+
+            const topWord = getWordById(state.deckIds[0]);
+            if (topWord) {
+                document.getElementById('card-pos').textContent = topWord.pos;
+                document.getElementById('card-tag').textContent = topWord.tag;
+                document.getElementById('card-word').textContent = topWord.word;
+                document.getElementById('card-definition').textContent = topWord.def;
+                document.getElementById('card-example').textContent = topWord.ex;
+            }
+
+            // Следующая карточка в стопке (видна снизу)
+            if (state.deckIds.length > 1) {
+                const secondWord = getWordById(state.deckIds[1]);
+                nextEl.classList.remove('hidden');
+                nextEl.style.transform = 'scale(0.96) translateY(8px)';
+                document.getElementById('next-card-tag').textContent = secondWord.tag;
+                document.getElementById('next-card-word').textContent = secondWord.word;
+            } else {
+                nextEl.classList.add('hidden');
+            }
+        }
+
+        function triggerSwipe(direction) {
+            if (isAnimating || state.deckIds.length === 0) return;
+            isAnimating = true;
+
+            const cardEl = document.getElementById('active-swipe-card');
+            const nextEl = document.getElementById('next-card-preview');
+            const stampRight = document.getElementById('stamp-right');
+            const stampLeft = document.getElementById('stamp-left');
+
+            const isRight = direction === 'right';
+            if (isRight) {
+                stampRight.style.opacity = '1';
+                stampLeft.style.opacity = '0';
+            } else {
+                stampLeft.style.opacity = '1';
+                stampRight.style.opacity = '0';
+            }
+
+            cardEl.style.transition = 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease';
+            cardEl.style.transform = isRight
+                ? 'translate3d(135%, 24px, 0) rotate(16deg)'
+                : 'translate3d(-135%, 24px, 0) rotate(-16deg)';
+            cardEl.style.opacity = '0';
+
+            if (!nextEl.classList.contains('hidden')) {
+                nextEl.style.transform = 'scale(1) translateY(0px)';
+            }
+
+            const wordId = state.deckIds[0];
+            const wordObj = getWordById(wordId);
+
+            setTimeout(() => {
+                state.deckIds.shift();
+                state.todayCount += 1;
+
+                historyStack.push({
+                    wordId,
+                    direction
+                });
+
+                if (isRight) {
+                    state.archiveIds = state.archiveIds.filter(id => id !== wordId);
+                    if (!state.slovnikIds.includes(wordId)) {
+                        state.slovnikIds.unshift(wordId);
+                    }
+                    showToast(`«${wordObj.plain}» → в Словник`, 'emerald');
+                } else {
+                    state.slovnikIds = state.slovnikIds.filter(id => id !== wordId);
+                    if (!state.archiveIds.includes(wordId)) {
+                        state.archiveIds.unshift(wordId);
+                    }
+                    showToast(`«${wordObj.plain}» → в Архив`, 'amber');
+                }
+
+                saveState();
+                isAnimating = false;
+                renderDeck(false);
+            }, 240);
+        }
+
+        function undoLastAction() {
+            if (isAnimating || historyStack.length === 0) return;
+
+            const last = historyStack.pop();
+            state.slovnikIds = state.slovnikIds.filter(id => id !== last.wordId);
+            state.archiveIds = state.archiveIds.filter(id => id !== last.wordId);
+            state.deckIds.unshift(last.wordId);
+            state.todayCount = Math.max(0, state.todayCount - 1);
+
+            saveState();
+            renderDeck(true);
+            showToast('Карточка возвращена в стопку', 'neutral');
+        }
+
+        function resetDeckOnly() {
+            const usedIds = new Set([...state.slovnikIds, ...state.archiveIds]);
+            let fresh = WORDS.filter(w => !usedIds.has(w.id)).map(w => w.id);
+            if (fresh.length === 0) {
+                fresh = WORDS.map(w => w.id);
+            }
+            state.deckIds = fresh;
+            historyStack = [];
+            saveState();
+            renderDeck(true);
+        }
+
+        // Настройка физического перетаскивания карточки пальцем (Pointer Events)
+        function setupPointerSwipe() {
+            const cardEl = document.getElementById('active-swipe-card');
+            const nextEl = document.getElementById('next-card-preview');
+            const stampRight = document.getElementById('stamp-right');
+            const stampLeft = document.getElementById('stamp-left');
+
+            let isDragging = false;
+            let startX = 0;
+            let startY = 0;
+            let currentX = 0;
+            let currentY = 0;
+
+            cardEl.addEventListener('pointerdown', (e) => {
+                if (isAnimating || state.deckIds.length === 0) return;
+                if (e.target.closest('button')) return;
+
+                isDragging = true;
+                startX = e.clientX;
+                startY = e.clientY;
+                currentX = 0;
+                currentY = 0;
+
+                cardEl.setPointerCapture(e.pointerId);
+                cardEl.style.transition = 'none';
+            });
+
+            cardEl.addEventListener('pointermove', (e) => {
+                if (!isDragging) return;
+
+                currentX = e.clientX - startX;
+                currentY = (e.clientY - startY) * 0.25;
+                const rotate = currentX * 0.055;
+
+                cardEl.style.transform = `translate3d(${currentX}px, ${currentY}px, 0) rotate(${rotate}deg)`;
+
+                const progress = Math.min(1, Math.abs(currentX) / 95);
+                if (currentX > 12) {
+                    stampRight.style.opacity = String(progress);
+                    stampLeft.style.opacity = '0';
+                } else if (currentX < -12) {
+                    stampLeft.style.opacity = String(progress);
+                    stampRight.style.opacity = '0';
+                } else {
+                    stampRight.style.opacity = '0';
+                    stampLeft.style.opacity = '0';
+                }
+
+                if (!nextEl.classList.contains('hidden')) {
+                    const nextScale = 0.96 + 0.04 * progress;
+                    const nextY = 8 - 8 * progress;
+                    nextEl.style.transform = `scale(${nextScale}) translateY(${nextY}px)`;
+                }
+            });
+
+            const handlePointerEnd = (e) => {
+                if (!isDragging) return;
+                isDragging = false;
+
+                try {
+                    cardEl.releasePointerCapture(e.pointerId);
+                } catch (_) {}
+
+                const threshold = 85;
+                if (currentX > threshold) {
+                    triggerSwipe('right');
+                } else if (currentX < -threshold) {
+                    triggerSwipe('left');
+                } else {
+                    // Плавный возврат карточки на место
+                    cardEl.style.transition = 'transform 0.26s cubic-bezier(0.16, 1, 0.3, 1)';
+                    cardEl.style.transform = 'translate3d(0, 0, 0) rotate(0deg)';
+                    stampRight.style.opacity = '0';
+                    stampLeft.style.opacity = '0';
+
+                    if (!nextEl.classList.contains('hidden')) {
+                        nextEl.style.transform = 'scale(0.96) translateY(8px)';
+                    }
+                }
+            };
+
+            cardEl.addEventListener('pointerup', handlePointerEnd);
+            cardEl.addEventListener('pointercancel', handlePointerEnd);
+        }
+
+        function speakText(text) {
+            if (!('speechSynthesis' in window)) return;
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(text);
+            utter.lang = 'ru-RU';
+            utter.rate = 0.92;
+            window.speechSynthesis.speak(utter);
+        }
+
+        function speakActiveWord(e) {
+            if (e) e.stopPropagation();
+            const w = getWordById(state.deckIds[0]);
+            if (w) speakText(w.plain);
+        }
+
+        // =========================================================================
+        // 4. ВКЛАДКИ «СЛОВНИК» И «АРХИВ»
+        // =========================================================================
+        function renderSlovnikList() {
+            const listEl = document.getElementById('slovnik-list');
+            const emptyEl = document.getElementById('slovnik-empty');
+            const pillEl = document.getElementById('slovnik-total-pill');
+            const query = (document.getElementById('slovnik-search').value || '').trim().toLowerCase();
+
+            const words = state.slovnikIds.map(getWordById).filter(Boolean);
+            pillEl.textContent = pluralWords(words.length);
+
+            if (words.length === 0) {
+                listEl.innerHTML = '';
+                emptyEl.classList.remove('hidden');
+                return;
+            }
+            emptyEl.classList.add('hidden');
+
+            const filtered = query
+                ? words.filter(w => w.plain.toLowerCase().includes(query) || w.def.toLowerCase().includes(query))
+                : words;
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = `<p class="text-center text-xs text-zinc-400 py-8">Ничего не найдено</p>`;
+                return;
+            }
+
+            listEl.innerHTML = filtered.map(w => `
+                <div class="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 flex flex-col gap-2">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <div class="flex items-center gap-1.5 mb-0.5">
+                                <span class="text-[11px] font-semibold text-zinc-400">${w.pos}</span>
+                                <span class="text-zinc-300 dark:text-zinc-700">•</span>
+                                <span class="text-[11px] font-medium text-zinc-400">${w.tag}</span>
+                            </div>
+                            <h3 class="text-lg font-extrabold tracking-tight text-zinc-900 dark:text-white">${w.word}</h3>
+                        </div>
+                        <button type="button" onclick="speakText('${w.plain}')" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 flex items-center justify-center active:scale-90 transition" aria-label="Озвучить">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg>
+                        </button>
+                    </div>
+                    <p class="text-sm text-zinc-600 dark:text-zinc-300 leading-snug">${w.def}</p>
+                    <div class="flex items-center justify-end gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800/80">
+                        <button type="button" onclick="moveSlovnikToArchive(${w.id})" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 transition">
+                            В архив
+                        </button>
+                        <button type="button" onclick="removeFromSlovnik(${w.id})" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-red-500 transition">
+                            Удалить
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function moveSlovnikToArchive(id) {
+            state.slovnikIds = state.slovnikIds.filter(item => item !== id);
+            if (!state.archiveIds.includes(id)) state.archiveIds.unshift(id);
+            saveState();
+            renderSlovnikList();
+            showToast('Перенесено в Архив', 'amber');
+        }
+
+        function removeFromSlovnik(id) {
+            state.slovnikIds = state.slovnikIds.filter(item => item !== id);
+            saveState();
+            renderSlovnikList();
+            showToast('Удалено из Словника', 'neutral');
+        }
+
+        function renderArchiveList() {
+            const listEl = document.getElementById('archive-list');
+            const emptyEl = document.getElementById('archive-empty');
+            const pillEl = document.getElementById('archive-total-pill');
+
+            const words = state.archiveIds.map(getWordById).filter(Boolean);
+            pillEl.textContent = pluralWords(words.length);
+
+            if (words.length === 0) {
+                listEl.innerHTML = '';
+                emptyEl.classList.remove('hidden');
+                return;
+            }
+            emptyEl.classList.add('hidden');
+
+            listEl.innerHTML = words.map(w => `
+                <div class="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <h3 class="text-base font-extrabold tracking-tight text-zinc-900 dark:text-white truncate">${w.word}</h3>
+                        <p class="text-xs text-zinc-500 dark:text-zinc-400 line-clamp-2 mt-0.5 leading-snug">${w.def}</p>
+                    </div>
+                    <button type="button" onclick="moveArchiveToSlovnik(${w.id})" class="shrink-0 h-9 px-3 rounded-xl bg-emerald-600 text-white text-xs font-semibold active:scale-95 transition">
+                        + В словник
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function moveArchiveToSlovnik(id) {
+            state.archiveIds = state.archiveIds.filter(item => item !== id);
+            if (!state.slovnikIds.includes(id)) state.slovnikIds.unshift(id);
+            saveState();
+            renderArchiveList();
+            showToast('Добавлено в Словник ✓', 'emerald');
+        }
+
+        // =========================================================================
+        // 5. ВКЛАДКА «РЕВЬЮ» (ТРЕНИРОВКА ПАМЯТИ ПО СЛОВНИКУ)
+        // =========================================================================
+        function startReviewSession() {
+            let pool = state.slovnikIds.map(getWordById).filter(Boolean);
+            if (pool.length < 5) {
+                const extra = WORDS.filter(w => !pool.some(p => p.id === w.id)).slice(0, 5 - pool.length);
+                pool = [...pool, ...extra];
+            } else {
+                pool = [...pool].sort(() => Math.random() - 0.5).slice(0, 8);
+            }
+
+            reviewQueue = pool;
+            reviewTotal = pool.length;
+            reviewRemembered = 0;
+
+            document.getElementById('review-session-box').classList.remove('hidden');
+            document.getElementById('review-summary-box').classList.add('hidden');
+            renderReviewCard();
+        }
+
+        function renderReviewCard() {
+            if (reviewQueue.length === 0) {
+                showReviewSummary();
+                return;
+            }
+
+            reviewRevealed = false;
+            const current = reviewQueue[0];
+            const completed = reviewTotal - reviewQueue.length;
+
+            document.getElementById('review-progress-text').textContent = `${completed + 1} / ${reviewTotal}`;
+            document.getElementById('review-progress-bar').style.width = `${((completed + 1) / reviewTotal) * 100}%`;
+
+            document.getElementById('review-card-tag').textContent = current.tag;
+            document.getElementById('review-word-title').textContent = current.word;
+            document.getElementById('review-word-def').textContent = current.def;
+            document.getElementById('review-word-ex').textContent = current.ex;
+
+            document.getElementById('review-answer-area').classList.add('hidden');
+            document.getElementById('review-tap-hint').classList.remove('hidden');
+            document.getElementById('review-reveal-btn').classList.remove('hidden');
+            document.getElementById('review-grade-btns').classList.add('hidden');
+        }
+
+        function revealReviewAnswer() {
+            if (reviewRevealed || reviewQueue.length === 0) return;
+            reviewRevealed = true;
+
+            document.getElementById('review-answer-area').classList.remove('hidden');
+            document.getElementById('review-tap-hint').classList.add('hidden');
+            document.getElementById('review-reveal-btn').classList.add('hidden');
+            document.getElementById('review-grade-btns').classList.remove('hidden');
+        }
+
+        function gradeReviewCard(remembered) {
+            if (reviewQueue.length === 0) return;
+            const card = reviewQueue.shift();
+
+            if (remembered) {
+                reviewRemembered += 1;
+            } else {
+                // Возвращаем карточку в конец текущей сессии для закрепления
+                reviewQueue.push(card);
+            }
+            renderReviewCard();
+        }
+
+        function showReviewSummary() {
+            document.getElementById('review-session-box').classList.add('hidden');
+            document.getElementById('review-summary-box').classList.remove('hidden');
+            document.getElementById('review-summary-stats').textContent =
+                `Отличная тренировка! Все ${reviewTotal} слов успешно пройдены.`;
+        }
+
+        function speakReviewWord(e) {
+            if (e) e.stopPropagation();
+            if (reviewQueue.length > 0) speakText(reviewQueue[0].plain);
+        }
+
+        // =========================================================================
+        // 6. НАВИГАЦИЯ, ТЕМА И УТИЛИТЫ
+        // =========================================================================
+        function switchTab(tab) {
+            currentTab = tab;
+            const tabs = ['cards', 'slovnik', 'archive', 'review'];
+
+            tabs.forEach(t => {
+                const view = document.getElementById(`view-${t}`);
+                const btn = document.getElementById(`tab-btn-${t}`);
+                if (t === tab) {
+                    view.classList.remove('hidden');
+                    btn.className = "flex-1 h-12 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold text-zinc-900 dark:text-white bg-zinc-100 dark:bg-zinc-800/90 transition";
+                } else {
+                    view.classList.add('hidden');
+                    btn.className = "flex-1 h-12 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-zinc-400 dark:text-zinc-500 transition";
+                }
+            });
+
+            const subtitles = {
+                cards: 'Свайпай слова',
+                slovnik: 'Твоя коллекция',
+                archive: 'Пропущенные слова',
+                review: 'Проверка памяти'
+            };
+            document.getElementById('header-subtitle').textContent = subtitles[tab];
+
+            if (tab === 'cards') renderDeck(false);
+            if (tab === 'slovnik') renderSlovnikList();
+            if (tab === 'archive') renderArchiveList();
+            if (tab === 'review') startReviewSession();
+        }
+
+        function updateBadges() {
+            document.getElementById('daily-counter').textContent = state.todayCount;
+            document.getElementById('badge-slovnik').textContent = state.slovnikIds.length;
+            document.getElementById('badge-archive').textContent = state.archiveIds.length;
+        }
+
+        function toggleTheme() {
+            state.theme = state.theme === 'light' ? 'dark' : 'light';
+            applyTheme();
+            saveState();
+        }
+
+        function applyTheme() {
+            const html = document.documentElement;
+            const meta = document.querySelector('meta[name="theme-color"]');
+            if (state.theme === 'dark') {
+                html.classList.add('dark');
+                if (meta) meta.setAttribute('content', '#0D0D0F');
+            } else {
+                html.classList.remove('dark');
+                if (meta) meta.setAttribute('content', '#FAFAFA');
+            }
+        }
+
+        function pluralWords(n) {
+            const m10 = n % 10;
+            const m100 = n % 100;
+            if (m10 === 1 && m100 !== 11) return `${n} слово`;
+            if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return `${n} слова`;
+            return `${n} слов`;
+        }
+
+        let toastTimer = null;
+        function showToast(text, tone = 'neutral') {
+            const box = document.getElementById('toast-box');
+            if (!box) return;
+            clearTimeout(toastTimer);
+
+            const dot = tone === 'emerald'
+                ? 'bg-emerald-500'
+                : tone === 'amber'
+                    ? 'bg-amber-500'
+                    : 'bg-zinc-400';
+
+            box.innerHTML = `
+                <div class="px-3.5 py-2 rounded-full bg-zinc-900/95 dark:bg-white/95 text-white dark:text-zinc-900 text-xs font-semibold shadow-lg flex items-center gap-2 animate-card-pop">
+                    <span class="w-2 h-2 rounded-full ${dot}"></span>
+                    <span>${text}</span>
+                </div>
+            `;
+
+            toastTimer = setTimeout(() => {
+                box.innerHTML = '';
+            }, 1800);
+        }
+
+        // Поддержка стрелок клавиатуры на ПК
+        document.addEventListener('keydown', (e) => {
+            if (currentTab !== 'cards') return;
+            if (e.target && e.target.tagName === 'INPUT') return;
+            if (e.key === 'ArrowRight') triggerSwipe('right');
+            if (e.key === 'ArrowLeft') triggerSwipe('left');
+        });
+
+        // Инициализация
+        window.addEventListener('DOMContentLoaded', () => {
+            loadState();
+            setupPointerSwipe();
+            switchTab('cards');
+        });
+    </script>
+</body>
+</html>
