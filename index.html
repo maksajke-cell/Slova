@@ -10,6 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
@@ -41,18 +42,17 @@
             scrollbar-width: none;
         }
         .pt-safe {
-            padding-top: max(0.85rem, env(safe-area-inset-top));
+            padding-top: max(0.5rem, env(safe-area-inset-top));
         }
         .pb-safe {
-            padding-bottom: max(0.6rem, env(safe-area-inset-bottom));
+            padding-bottom: max(0.55rem, env(safe-area-inset-bottom));
         }
-        /* Физический свайп карточки без конфликтов с системным скроллом */
-        #active-swipe-card {
+        #active-swipe-card, #milestone-swipe-card {
             touch-action: none;
             will-change: transform, opacity;
             cursor: grab;
         }
-        #active-swipe-card:active {
+        #active-swipe-card:active, #milestone-swipe-card:active {
             cursor: grabbing;
         }
         @keyframes cardPop {
@@ -60,165 +60,156 @@
             100% { opacity: 1; transform: scale(1) translateY(0); }
         }
         .animate-card-pop {
-            animation: cardPop 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            animation: cardPop 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
         }
     </style>
 </head>
 <body class="bg-zinc-200 dark:bg-black text-zinc-900 dark:text-zinc-100 font-sans flex justify-center">
 
-    <!-- Мобильный контейнер (на смартфоне на весь экран, на десктопе по центру 430px) -->
-    <div id="app-root" class="w-full max-w-[430px] h-[100dvh] bg-[#FAFAFA] dark:bg-[#0D0D0F] sm:border-x border-zinc-200/80 dark:border-zinc-800/80 flex flex-col relative overflow-hidden shadow-2xl">
+    <!-- Мобильный корпус приложения -->
+    <div id="app-root" class="w-full max-w-[430px] h-[100dvh] bg-[#FAFAFA] dark:bg-[#0B0B0E] sm:border-x border-zinc-200/80 dark:border-zinc-800/80 flex flex-col relative overflow-hidden shadow-2xl">
 
-        <!-- Компактное всплывающее уведомление (Toast) -->
-        <div id="toast-box" class="pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[88%] max-w-[380px] flex justify-center"></div>
+        <!-- Всплывающий Toast -->
+        <div id="toast-box" class="pointer-events-none fixed top-14 left-1/2 -translate-x-1/2 z-50 w-[88%] max-w-[380px] flex justify-center"></div>
 
-        <!-- Минималистичная верхняя шапка -->
-        <header class="shrink-0 pt-safe pb-2.5 px-5 flex items-center justify-between border-b border-zinc-200/70 dark:border-zinc-800/70 bg-[#FAFAFA]/90 dark:bg-[#0D0D0F]/90 backdrop-blur-md z-20">
-            <div class="flex items-center gap-2.5">
-                <div class="w-8 h-8 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 flex items-center justify-center font-extrabold text-sm tracking-tight">
-                    СД
-                </div>
-                <div>
-                    <h1 class="text-base font-bold tracking-tight leading-none">Слово дня</h1>
-                    <span id="header-subtitle" class="text-[11px] text-zinc-400 dark:text-zinc-500 font-medium block mt-0.5">Свайпай слова</span>
-                </div>
+        <!-- Компактная верхняя полоска (~36px) -->
+        <header class="shrink-0 pt-safe pb-1.5 px-4 flex items-center justify-between border-b border-zinc-200/70 dark:border-zinc-800/70 bg-[#FAFAFA]/95 dark:bg-[#0B0B0E]/95 backdrop-blur-md z-20">
+            <!-- Слева: статус облачного сохранения -->
+            <div class="h-8 px-2.5 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 flex items-center gap-1.5">
+                <span id="cloud-dot" class="w-2 h-2 rounded-full bg-amber-500"></span>
+                <span id="cloud-label" class="text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">Локально</span>
             </div>
 
-            <div class="flex items-center gap-2">
-                <!-- Счетчик дня -->
-                <div class="h-9 px-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 flex items-center gap-1.5 text-xs font-semibold">
-                    <span class="text-amber-500">🔥</span>
-                    <span id="daily-counter">3</span>
-                    <span class="text-zinc-400 font-normal">сегодня</span>
-                </div>
+            <!-- По центру: счетчик карточек в текущей стопке -->
+            <div class="h-8 px-3 rounded-full bg-zinc-100 dark:bg-zinc-900/90 flex items-center justify-center">
+                <span id="header-deck-progress" class="text-xs font-bold tracking-tight text-zinc-700 dark:text-zinc-200">1 / 15</span>
+            </div>
 
-                <!-- Переключатель темы -->
-                <button type="button" onclick="toggleTheme()" class="w-9 h-9 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-300 active:scale-90 transition" aria-label="Сменить тему">
-                    <svg class="w-4 h-4 hidden dark:block" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
-                    <svg class="w-4 h-4 block dark:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
+            <!-- Справа: бэкап и переключатель темы -->
+            <div class="flex items-center gap-1.5">
+                <button type="button" onclick="openBackupModal()" class="w-8 h-8 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-300 active:scale-90 transition" aria-label="Резервная копия" title="Резервная копия">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"></path></svg>
+                </button>
+
+                <button type="button" onclick="toggleTheme()" class="w-8 h-8 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-300 active:scale-90 transition" aria-label="Сменить тему">
+                    <svg class="w-3.5 h-3.5 hidden dark:block" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+                    <svg class="w-3.5 h-3.5 block dark:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
                 </button>
             </div>
         </header>
 
-        <!-- ================= ВКЛАДКА 1: КАРТОЧКИ (СТОПКА + СВАЙПЫ) ================= -->
-        <main id="view-cards" class="flex-1 flex flex-col justify-between px-4 pt-3 pb-3 overflow-hidden">
+        <!-- ================= ВКЛАДКА 1: КАРТОЧКИ (СВАЙПЫ) ================= -->
+        <main id="view-cards" class="flex-1 flex flex-col justify-between px-4 pt-2.5 pb-3 overflow-hidden">
             
-            <!-- Верхняя строка статуса стопки -->
-            <div class="flex items-center justify-between px-1 text-xs text-zinc-400 dark:text-zinc-500 font-medium">
+            <!-- Подсказка направлений -->
+            <div class="flex items-center justify-between px-1.5 text-[11px] font-medium text-zinc-400 dark:text-zinc-500">
                 <span>← В архив</span>
-                <span id="deck-remaining-label" class="text-zinc-500 dark:text-zinc-400 font-semibold">Осталось: 20</span>
+                <span id="session-swiped-pill">Просмотрено: 0</span>
                 <span>В словник →</span>
             </div>
 
-            <!-- Контейнер стопки карточек -->
-            <div class="relative flex-1 my-3 flex items-center justify-center">
+            <!-- Стопка карточек -->
+            <div class="relative flex-1 my-2.5 flex items-center justify-center">
                 
-                <!-- Фоновая (следующая) карточка в стопке -->
-                <div id="next-card-preview" class="absolute inset-x-3 top-3 bottom-0 rounded-3xl bg-white/70 dark:bg-zinc-900/60 border border-zinc-200/70 dark:border-zinc-800/70 scale-[0.96] translate-y-2 pointer-events-none transition-all duration-200 flex flex-col justify-center p-6 opacity-80">
-                    <div class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-2" id="next-card-tag"></div>
+                <!-- Следующая (нижняя) карточка -->
+                <div id="next-card-preview" class="absolute inset-x-2.5 top-2.5 bottom-0 rounded-3xl bg-white/75 dark:bg-zinc-900/65 border border-zinc-200/70 dark:border-zinc-800/70 scale-[0.96] translate-y-2 pointer-events-none transition-all duration-200 flex flex-col justify-center p-6 opacity-80">
+                    <div class="text-[11px] font-semibold text-zinc-400 mb-2" id="next-card-meta"></div>
                     <div class="text-2xl font-extrabold tracking-tight text-zinc-400 dark:text-zinc-600" id="next-card-word"></div>
                 </div>
 
-                <!-- Активная верхняя свайпаемая карточка -->
-                <article id="active-swipe-card" class="relative w-full h-full max-h-[460px] rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 shadow-xl shadow-zinc-900/5 dark:shadow-black/50 p-6 flex flex-col justify-between z-10">
+                <!-- Активная свайпаемая карточка -->
+                <article id="active-swipe-card" class="relative w-full h-full max-h-[480px] rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 shadow-xl shadow-zinc-900/5 dark:shadow-black/50 p-6 flex flex-col justify-between z-10">
                     
-                    <!-- Зеленый штамп: В СЛОВНИК (при свайпе вправо) -->
+                    <!-- Штамп В СЛОВНИК (при свайпе вправо) -->
                     <div id="stamp-right" class="pointer-events-none opacity-0 absolute top-6 left-6 z-30 px-3.5 py-1.5 rounded-xl border-[2.5px] border-emerald-500 bg-white/95 dark:bg-zinc-900/95 text-emerald-600 dark:text-emerald-400 font-extrabold text-xs tracking-widest uppercase -rotate-12 shadow-sm">
                         В СЛОВНИК ✓
                     </div>
 
-                    <!-- Янтарный штамп: В АРХИВ (при свайпе влево) -->
+                    <!-- Штамп В АРХИВ (при свайпе влево) -->
                     <div id="stamp-left" class="pointer-events-none opacity-0 absolute top-6 right-6 z-30 px-3.5 py-1.5 rounded-xl border-[2.5px] border-amber-500 bg-white/95 dark:bg-zinc-900/95 text-amber-600 dark:text-amber-400 font-extrabold text-xs tracking-widest uppercase rotate-12 shadow-sm">
                         В АРХИВ →
                     </div>
 
-                    <!-- Верх карточки: часть речи + пометка + кнопка озвучки -->
-                    <div class="flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-2">
-                            <span id="card-pos" class="text-xs font-semibold text-zinc-400 dark:text-zinc-500">сущ.</span>
-                            <span class="w-1 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700"></span>
-                            <span id="card-tag" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
-                                Старинное
-                            </span>
-                        </div>
-
-                        <button type="button" id="speak-btn" onclick="speakActiveWord(event)" onpointerdown="event.stopPropagation()" class="w-10 h-10 rounded-full bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 flex items-center justify-center active:scale-90 transition" aria-label="Произнести слово">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg>
-                        </button>
+                    <!-- Верх: бейдж части речи и пометки -->
+                    <div class="flex items-center justify-between">
+                        <span id="card-badge" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
+                            сущ. · старин.
+                        </span>
+                        <span id="card-num-tag" class="text-[11px] font-medium text-zinc-300 dark:text-zinc-700">#1</span>
                     </div>
 
-                    <!-- Центр карточки: крупное слово с ударением и лаконичное значение -->
+                    <!-- Центр: слово с ударением и значение -->
                     <div class="my-auto py-4">
-                        <h2 id="card-word" class="text-[34px] leading-tight font-extrabold tracking-tight text-zinc-900 dark:text-white break-words mb-4">
-                            БЛАГОЛЕ́ПИЕ
+                        <h2 id="card-word" class="text-[33px] leading-tight font-extrabold tracking-tight text-zinc-900 dark:text-white break-words mb-4">
+                            Благоле́пие
                         </h2>
-                        <p id="card-definition" class="text-[17px] leading-snug font-medium text-zinc-700 dark:text-zinc-200">
+                        <p id="card-definition" class="text-[17px] leading-relaxed font-medium text-zinc-700 dark:text-zinc-200">
                             Величественная, торжественная красота и гармония, вызывающие светлое чувство.
                         </p>
                     </div>
 
-                    <!-- Низ карточки: один емкий пример использования -->
-                    <div class="pt-4 border-t border-zinc-100 dark:border-zinc-800/80">
+                    <!-- Низ: блок с живым примером -->
+                    <div class="p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-100 dark:border-zinc-800">
                         <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 block mb-1">Пример</span>
-                        <p id="card-example" class="text-sm leading-relaxed text-zinc-500 dark:text-zinc-400 italic">
+                        <p id="card-example" class="text-[13.5px] leading-relaxed text-zinc-600 dark:text-zinc-300 italic">
                             «Осенний лес в тихий солнечный полдень поражал своим золотым благолепием».
                         </p>
                     </div>
                 </article>
 
-                <!-- Экран окончания стопки (когда все слова рассортированы) -->
-                <div id="deck-empty-card" class="hidden w-full h-full max-h-[460px] rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-7 flex flex-col items-center justify-center text-center">
-                    <div class="w-14 h-14 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-2xl mb-4">
+                <!-- Экран окончания текущей подборки -->
+                <div id="deck-empty-card" class="hidden w-full h-full max-h-[480px] rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-7 flex flex-col items-center justify-center text-center">
+                    <div class="w-14 h-14 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-2xl font-bold mb-4">
                         ✓
                     </div>
-                    <h3 class="text-xl font-bold mb-1.5">Все слова разобраны!</h3>
-                    <p class="text-sm text-zinc-500 dark:text-zinc-400 mb-6 max-w-[260px] leading-relaxed">
-                        Отличная работа. Закрепи сохраненные слова в «Ревью» или запусти стопку заново.
+                    <h3 id="empty-deck-title" class="text-xl font-bold mb-1.5">Подборка дня пройдена!</h3>
+                    <p id="empty-deck-desc" class="text-sm text-zinc-500 dark:text-zinc-400 mb-6 max-w-[270px] leading-relaxed">
+                        Завтра откроются 15 новых слов. Можно догрузить ещё партию прямо сейчас или закрепить слова в ревью.
                     </p>
                     <div class="w-full space-y-2.5">
-                        <button type="button" onclick="switchTab('review')" class="w-full h-12 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-semibold text-sm active:scale-95 transition">
-                            Начать Ревью
+                        <button type="button" id="load-more-btn" onclick="loadMoreWords()" class="w-full h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm active:scale-95 transition shadow-sm shadow-emerald-600/20">
+                            Догрузить ещё 15 слов
                         </button>
-                        <button type="button" onclick="resetDeckOnly()" class="w-full h-11 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-medium text-sm active:scale-95 transition">
-                            Обновить стопку слов
+                        <button type="button" onclick="switchTab('review')" class="w-full h-12 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-semibold text-sm active:scale-95 transition">
+                            Пройти ревью
                         </button>
                     </div>
                 </div>
             </div>
 
-            <!-- Компактная панель быстрых действий под большой палец -->
-            <div id="swipe-controls-bar" class="shrink-0 flex items-center gap-2.5 pt-1">
-                <button type="button" onclick="triggerSwipe('left')" class="flex-1 h-12 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-amber-600 dark:text-amber-400 font-semibold text-sm flex items-center justify-center gap-1.5 active:scale-95 transition shadow-sm">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
-                    <span>В архив</span>
+            <!-- 3 кнопки управления в зоне большого пальца -->
+            <div id="swipe-controls-bar" class="shrink-0 flex items-center justify-center gap-5 pt-1">
+                <!-- В архив (влево) -->
+                <button type="button" onclick="triggerSwipe('left')" class="w-14 h-14 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-amber-600 dark:text-amber-400 flex items-center justify-center active:scale-90 transition shadow-md" aria-label="В архив">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" d="M6 18L18 6M6 6l12 12"></path></svg>
                 </button>
 
-                <button type="button" id="undo-btn" onclick="undoLastAction()" class="w-12 h-12 shrink-0 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 flex items-center justify-center active:scale-90 transition shadow-sm disabled:opacity-35" aria-label="Отменить последний свайп">
+                <!-- Отмена последнего свайпа -->
+                <button type="button" id="undo-btn" onclick="undoLastAction()" class="w-11 h-11 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 flex items-center justify-center active:scale-90 transition shadow-sm disabled:opacity-35" aria-label="Отменить последний свайп">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"></path></svg>
                 </button>
 
-                <button type="button" onclick="triggerSwipe('right')" class="flex-1 h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm flex items-center justify-center gap-1.5 active:scale-95 transition shadow-sm shadow-emerald-600/20">
-                    <span>В словник</span>
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+                <!-- В словник (вправо) -->
+                <button type="button" onclick="triggerSwipe('right')" class="w-14 h-14 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center active:scale-90 transition shadow-md shadow-emerald-600/25" aria-label="В словник">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
                 </button>
             </div>
         </main>
 
-        <!-- ================= ВКЛАДКА 2: СЛОВНИК (СОХРАНЕННЫЕ) ================= -->
+        <!-- ================= ВКЛАДКА 2: СЛОВНИК ================= -->
         <section id="view-slovnik" class="hidden flex-1 overflow-y-auto no-scrollbar px-4 pt-4 pb-6">
             <div class="flex items-center justify-between mb-3">
                 <div>
                     <h2 class="text-xl font-bold tracking-tight">Мой словник</h2>
-                    <p class="text-xs text-zinc-400 dark:text-zinc-500">Твой активный словарный запас</p>
+                    <p class="text-xs text-zinc-400 dark:text-zinc-500">Сохранено в облаке и памяти</p>
                 </div>
-                <span id="slovnik-total-pill" class="px-2.5 py-1 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
-                    3 слова
+                <span id="slovnik-total-pill" class="px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
+                    0 слов
                 </span>
             </div>
 
-            <!-- Поиск по словнику -->
-            <div class="relative mb-4">
-                <input type="text" id="slovnik-search" oninput="renderSlovnikList()" placeholder="Поиск слова или значения..." class="w-full h-11 pl-10 pr-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 text-sm focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-600 transition">
+            <div class="relative mb-3.5">
+                <input type="text" id="slovnik-search" oninput="renderSlovnikList()" placeholder="Поиск по слову или значению..." class="w-full h-11 pl-10 pr-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 text-sm focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-600 transition">
                 <svg class="w-4 h-4 text-zinc-400 absolute left-3.5 top-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
             </div>
 
@@ -233,16 +224,21 @@
             </div>
         </section>
 
-        <!-- ================= ВКЛАДКА 3: АРХИВ (СМАХНУТЫЕ ВЛЕВО) ================= -->
+        <!-- ================= ВКЛАДКА 3: АРХИВ ================= -->
         <section id="view-archive" class="hidden flex-1 overflow-y-auto no-scrollbar px-4 pt-4 pb-6">
             <div class="flex items-center justify-between mb-3">
                 <div>
                     <h2 class="text-xl font-bold tracking-tight">Архив</h2>
                     <p class="text-xs text-zinc-400 dark:text-zinc-500">Слова, смахнутые влево</p>
                 </div>
-                <span id="archive-total-pill" class="px-2.5 py-1 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 text-xs font-bold">
-                    2 слова
+                <span id="archive-total-pill" class="px-3 py-1 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 text-xs font-bold">
+                    0 слов
                 </span>
+            </div>
+
+            <div class="relative mb-3.5">
+                <input type="text" id="archive-search" oninput="renderArchiveList()" placeholder="Поиск в архиве..." class="w-full h-11 pl-10 pr-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 text-sm focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-600 transition">
+                <svg class="w-4 h-4 text-zinc-400 absolute left-3.5 top-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
             </div>
 
             <div id="archive-list" class="space-y-2.5"></div>
@@ -256,79 +252,59 @@
             </div>
         </section>
 
-        <!-- ================= ВКЛАДКА 4: РЕВЬЮ (ТРЕНИРОВКА ПАМЯТИ) ================= -->
-        <section id="view-review" class="hidden flex-1 flex flex-col justify-between px-4 pt-4 pb-4 overflow-hidden">
+        <!-- ================= ВКЛАДКА 4: ИНТЕРАКТИВНОЕ РЕВЬЮ (4 ВАРИАНТА) ================= -->
+        <section id="view-review" class="hidden flex-1 flex flex-col justify-between px-4 pt-3.5 pb-3.5 overflow-y-auto no-scrollbar">
             
-            <!-- Активная сессия ревью -->
-            <div id="review-session-box" class="flex-1 flex flex-col justify-between">
+            <!-- Активный квиз -->
+            <div id="review-quiz-box" class="flex-1 flex flex-col justify-between gap-3">
                 <div>
-                    <div class="flex items-center justify-between text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-2">
-                        <span>Ревью словника</span>
-                        <span id="review-progress-text">1 / 5</span>
+                    <div class="flex items-center justify-between text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">
+                        <span>Проверка знаний</span>
+                        <span id="review-progress-text">1 / 8</span>
                     </div>
                     <div class="w-full h-1.5 bg-zinc-200 dark:bg-zinc-800 rounded-full overflow-hidden">
-                        <div id="review-progress-bar" class="h-full bg-zinc-900 dark:bg-white transition-all duration-300" style="width: 20%"></div>
+                        <div id="review-progress-bar" class="h-full bg-emerald-600 transition-all duration-300" style="width: 12.5%"></div>
                     </div>
                 </div>
 
-                <!-- Карточка-вопрос -->
-                <div onclick="revealReviewAnswer()" class="my-4 flex-1 max-h-[410px] rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 shadow-lg shadow-zinc-900/5 p-6 flex flex-col justify-between cursor-pointer active:scale-[0.99] transition">
-                    <div class="flex items-center justify-between">
-                        <span id="review-card-tag" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
-                            Старинное
-                        </span>
-                        <button type="button" onclick="speakReviewWord(event)" class="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 flex items-center justify-center">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg>
-                        </button>
-                    </div>
-
-                    <div class="my-auto text-center py-4">
-                        <span class="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold block mb-2">Вспомни значение слова</span>
-                        <h3 id="review-word-title" class="text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
-                            БЛАГОЛЕ́ПИЕ
-                        </h3>
-                    </div>
-
-                    <!-- Скрытый до нажатия ответ -->
-                    <div id="review-answer-area" class="hidden pt-4 border-t border-zinc-100 dark:border-zinc-800 animate-card-pop">
-                        <p id="review-word-def" class="text-sm font-medium text-zinc-800 dark:text-zinc-200 leading-snug mb-2"></p>
-                        <p id="review-word-ex" class="text-xs text-zinc-500 dark:text-zinc-400 italic"></p>
-                    </div>
-
-                    <div id="review-tap-hint" class="text-center text-xs font-medium text-zinc-400 dark:text-zinc-500 pt-2">
-                        Нажми на карточку, чтобы проверить себя
-                    </div>
+                <!-- Вопрос (слово) -->
+                <div class="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 p-5 text-center shadow-sm">
+                    <span id="review-word-meta" class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 mb-2">
+                        сущ. · старин.
+                    </span>
+                    <h3 id="review-word-title" class="text-[28px] font-extrabold tracking-tight text-zinc-900 dark:text-white leading-tight">
+                        Благоле́пие
+                    </h3>
+                    <p class="text-xs text-zinc-400 dark:text-zinc-500 mt-1">Выбери верное значение</p>
                 </div>
 
-                <!-- Кнопки управления в Ревью -->
-                <div class="shrink-0">
-                    <button type="button" id="review-reveal-btn" onclick="revealReviewAnswer()" class="w-full h-12 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-semibold text-sm active:scale-95 transition">
-                        Показать значение
-                    </button>
+                <!-- 4 кнопки вариантов ответа -->
+                <div id="review-options-list" class="space-y-2 my-auto"></div>
 
-                    <div id="review-grade-btns" class="hidden grid grid-cols-2 gap-2.5">
-                        <button type="button" onclick="gradeReviewCard(false)" class="h-12 rounded-2xl bg-amber-500/15 text-amber-700 dark:text-amber-400 font-semibold text-sm active:scale-95 transition">
-                            Повторить
-                        </button>
-                        <button type="button" onclick="gradeReviewCard(true)" class="h-12 rounded-2xl bg-emerald-600 text-white font-semibold text-sm active:scale-95 transition">
-                            Помню ✓
-                        </button>
-                    </div>
+                <!-- Пример употребления (раскрывается после ответа) -->
+                <div id="review-feedback-box" class="hidden p-3.5 rounded-2xl bg-zinc-100/90 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 animate-card-pop">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block mb-0.5">Пример в речи</span>
+                    <p id="review-feedback-example" class="text-xs text-zinc-600 dark:text-zinc-300 italic leading-relaxed"></p>
                 </div>
+
+                <!-- Кнопка «Дальше →» -->
+                <button type="button" id="review-next-btn" onclick="nextReviewQuestion()" class="hidden shrink-0 w-full h-12 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-semibold text-sm active:scale-95 transition">
+                    Дальше →
+                </button>
             </div>
 
-            <!-- Экран итогов сессии ревью -->
+            <!-- Экран результатов ревью -->
             <div id="review-summary-box" class="hidden flex-1 flex flex-col items-center justify-center text-center px-4">
                 <div class="w-16 h-16 rounded-3xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-3xl mb-4">
                     🎯
                 </div>
                 <h3 class="text-2xl font-extrabold tracking-tight mb-1.5">Ревью завершено!</h3>
                 <p id="review-summary-stats" class="text-sm text-zinc-500 dark:text-zinc-400 mb-6 max-w-[270px] leading-relaxed">
-                    Ты уверенно вспомнил 5 из 5 слов.
+                    Ты угадал с первого раза 7 из 8 слов.
                 </p>
                 <div class="w-full max-w-[280px] space-y-2.5">
-                    <button type="button" onclick="startReviewSession()" class="w-full h-12 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-semibold text-sm active:scale-95 transition">
-                        Пройти еще раз
+                    <button type="button" onclick="startReviewSession()" class="w-full h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm active:scale-95 transition">
+                        Повторить ещё
                     </button>
                     <button type="button" onclick="switchTab('cards')" class="w-full h-11 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-medium text-sm active:scale-95 transition">
                         К карточкам
@@ -337,8 +313,50 @@
             </div>
         </section>
 
-        <!-- Нижняя навигация (4 чистые вкладки) -->
-        <nav class="shrink-0 bg-white/95 dark:bg-[#0D0D0F]/95 backdrop-blur-md border-t border-zinc-200/80 dark:border-zinc-800/80 px-2 pt-1.5 pb-safe flex items-center justify-around z-30">
+        <!-- ================= СВАЙПАЕМЫЙ ПОП-АП КАЖДЫЕ 15 СЛОВ ================= -->
+        <div id="milestone-overlay" class="hidden fixed inset-0 z-40 bg-black/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-4 pb-24">
+            <div id="milestone-swipe-card" class="w-full max-w-[390px] rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xl p-6 text-center animate-card-pop relative">
+                <div class="w-10 h-1 rounded-full bg-zinc-200 dark:bg-zinc-700 mx-auto mb-4"></div>
+                <div class="w-12 h-12 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-xl mx-auto mb-3">
+                    🔥
+                </div>
+                <h3 id="milestone-title" class="text-lg font-extrabold tracking-tight mb-1">Прошёл 15 слов!</h3>
+                <p class="text-sm text-zinc-500 dark:text-zinc-400 mb-5 leading-snug">
+                    Закрепим разобранные слова в быстром ревью на 4 варианта?
+                </p>
+                <button type="button" onclick="acceptMilestoneReview()" onpointerdown="event.stopPropagation()" class="w-full h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm active:scale-95 transition shadow-sm shadow-emerald-600/20 mb-2.5">
+                    Пройти ревью
+                </button>
+                <p class="text-[11px] text-zinc-400 dark:text-zinc-500 font-medium">
+                    или смахни карточку в сторону →
+                </p>
+            </div>
+        </div>
+
+        <!-- ================= МОДАЛЬНОЕ ОКНО БЭКАПА ================= -->
+        <div id="backup-modal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+            <div class="w-full max-w-[390px] rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xl p-5 space-y-3.5 animate-card-pop">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-base font-bold">Резервная копия прогресса</h3>
+                    <button type="button" onclick="closeBackupModal()" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 flex items-center justify-center">✕</button>
+                </div>
+                <p class="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                    Словник и Архив автоматически синхронизируются с Telegram CloudStorage. Для ручного переноса скопируй или вставь JSON-код ниже:
+                </p>
+                <textarea id="backup-json-area" rows="4" placeholder="Здесь появится код бэкапа или вставь свой..." class="w-full p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs font-mono focus:outline-none"></textarea>
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" onclick="copyBackupJson()" class="h-11 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold active:scale-95 transition">
+                        Скопировать код
+                    </button>
+                    <button type="button" onclick="restoreBackupJson()" class="h-11 rounded-2xl bg-emerald-600 text-white text-xs font-semibold active:scale-95 transition">
+                        Восстановить
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Нижняя панель навигации -->
+        <nav class="shrink-0 bg-white/95 dark:bg-[#0B0B0E]/95 backdrop-blur-md border-t border-zinc-200/80 dark:border-zinc-800/80 px-2 pt-1.5 pb-safe flex items-center justify-around z-30">
             <button type="button" onclick="switchTab('cards')" id="tab-btn-cards" class="flex-1 h-12 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
                 <span>Карточки</span>
@@ -347,7 +365,7 @@
             <button type="button" onclick="switchTab('slovnik')" id="tab-btn-slovnik" class="flex-1 h-12 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition">
                 <div class="relative">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"></path></svg>
-                    <span id="badge-slovnik" class="absolute -top-1 -right-3 min-w-[16px] h-4 px-1 rounded-full bg-emerald-600 text-white text-[10px] font-bold flex items-center justify-center">3</span>
+                    <span id="badge-slovnik" class="absolute -top-1 -right-3.5 min-w-[16px] h-4 px-1 rounded-full bg-emerald-600 text-white text-[10px] font-bold flex items-center justify-center">0</span>
                 </div>
                 <span>Словник</span>
             </button>
@@ -355,7 +373,7 @@
             <button type="button" onclick="switchTab('archive')" id="tab-btn-archive" class="flex-1 h-12 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition">
                 <div class="relative">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"></path></svg>
-                    <span id="badge-archive" class="absolute -top-1 -right-3 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-white text-[10px] font-bold flex items-center justify-center">2</span>
+                    <span id="badge-archive" class="absolute -top-1 -right-3.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-white text-[10px] font-bold flex items-center justify-center">0</span>
                 </div>
                 <span>Архив</span>
             </button>
@@ -370,330 +388,517 @@
 
     <script>
         // =========================================================================
-        // 1. БАЗА ВЫРАЗИТЕЛЬНЫХ РУССКИХ И СТАРИННЫХ СЛОВ (25 СЛОВ)
+        // 1. БАЗА НА 220 УНИКАЛЬНЫХ РУССКИХ И СТАРИННЫХ СЛОВ
         // =========================================================================
         const WORDS = [
-            {
-                id: 1,
-                word: "БЛАГОЛЕ́ПИЕ",
-                plain: "Благолепие",
-                pos: "сущ.",
-                tag: "Старинное",
-                def: "Величественная, торжественная красота и гармония, вызывающие светлое чувство.",
-                ex: "«Осенний лес в тихий солнечный полдень поражал своим золотым благолепием»."
-            },
-            {
-                id: 2,
-                word: "И́СПОДВОЛЬ",
-                plain: "Исподволь",
-                pos: "нареч.",
-                tag: "Старинное",
-                def: "Постепенно, понемногу, не сразу, незаметно для окружающих.",
-                ex: "«Настоящее доверие выстраивается исподволь, через десятки мелких поступков»."
-            },
-            {
-                id: 3,
-                word: "ОТРА́ДА",
-                plain: "Отрада",
-                pos: "сущ.",
-                tag: "Редкое",
-                def: "Утешение, душевное облегчение и тихая радость, согревающая сердце.",
-                ex: "«Вечерняя прогулка у реки после шумного дня была для него настоящей отрадой»."
-            },
-            {
-                id: 4,
-                word: "ЭКИВО́КИ",
-                plain: "Экивоки",
-                pos: "сущ.",
-                tag: "Книжное",
-                def: "Двусмысленные намеки, увертки и недомолвки вместо прямого ответа.",
-                ex: "«Говорите прямо, без всяких экивоков — мы готовы услышать правду»."
-            },
-            {
-                id: 5,
-                word: "ТЩЕТА́",
-                plain: "Тщета",
-                pos: "сущ.",
-                tag: "Старинное",
-                def: "Напрасность, бесполезность и суетность каких-либо усилий или надежд.",
-                ex: "«Осознав тщету попыток спорить, он молча улыбнулся и сменил тему»."
-            },
-            {
-                id: 6,
-                word: "РАДЕ́НИЕ",
-                plain: "Радение",
-                pos: "сущ.",
-                tag: "Старинное",
-                def: "Усердие, искреннее старание и забота о важном деле.",
-                ex: "«С таким радением и любовью к ремеслу мастер подходил к каждой детали»."
-            },
-            {
-                id: 7,
-                word: "ВЗЫСКА́ТЕЛЬНЫЙ",
-                plain: "Взыскательный",
-                pos: "прил.",
-                tag: "Книжное",
-                def: "Строгий, требовательный, обладающий тонким вкусом и высокими критериями.",
-                ex: "«Книга придется по душе даже самому взыскательному читателю»."
-            },
-            {
-                id: 8,
-                word: "ПЕРИПЕ́ТИЯ",
-                plain: "Перипетия",
-                pos: "сущ.",
-                tag: "Книжное",
-                def: "Внезапный поворот событий, неожиданное осложнение в жизни или сюжете.",
-                ex: "«Читатели с замиранием сердца следили за всеми перипетиями судьбы героя»."
-            },
-            {
-                id: 9,
-                word: "СУЕМУ́ДРИЕ",
-                plain: "Суемудрие",
-                pos: "сущ.",
-                tag: "Старинное",
-                def: "Ложная, показная мудрость; бесплодное умствование о пустяках.",
-                ex: "«За громкими терминами в статье скрывалось обычное суемудрие»."
-            },
-            {
-                id: 10,
-                word: "НЕ́ГА",
-                plain: "Нега",
-                pos: "сущ.",
-                tag: "Старинное",
-                def: "Состояние полного покоя, приятного расслабления, блаженства и уюта.",
-                ex: "«Утреннее солнце заливало комнату, и не хотелось покидать сладкую негу»."
-            },
-            {
-                id: 11,
-                word: "ЧЕРТО́Г",
-                plain: "Чертог",
-                pos: "сущ.",
-                tag: "Старинное",
-                def: "Пышный дворец или величественное пространство («чертоги разума»).",
-                ex: "«Зимний лес напоминал сказочный хрустальный чертог в лунном свете»."
-            },
-            {
-                id: 12,
-                word: "БЛАГОВОЛИ́ТЬ",
-                plain: "Благоволить",
-                pos: "глагол",
-                tag: "Старинное",
-                def: "Относиться с симпатией, доброжелательностью и покровительством.",
-                ex: "«Удача явно благоволила смелым путешественникам в тот день»."
-            },
-            {
-                id: 13,
-                word: "УПОВА́НИЕ",
-                plain: "Упование",
-                pos: "сущ.",
-                tag: "Старинное",
-                def: "Твердая, светлая надежда и вера в благополучный исход.",
-                ex: "«Все их упования на скорое возвращение домой наконец оправдались»."
-            },
-            {
-                id: 14,
-                word: "СВЕ́ТОЧ",
-                plain: "Светоч",
-                pos: "сущ.",
-                tag: "Старинное",
-                def: "Источник истины, знания, просвещения и вдохновения.",
-                ex: "«Книги во все времена оставались светочем разума и культуры»."
-            },
-            {
-                id: 15,
-                word: "ЛИХОЛЕ́ТЬЕ",
-                plain: "Лихолетье",
-                pos: "сущ.",
-                tag: "Старинное",
-                def: "Тяжелое, суровое время испытаний, бедствий и потрясений.",
-                ex: "«Пройдя через лихолетье, люди особенно ценили мирный хлеб и тишину»."
-            },
-            {
-                id: 16,
-                word: "СПОДВИ́ЖНИК",
-                plain: "Сподвижник",
-                pos: "сущ.",
-                tag: "Книжное",
-                def: "Верный соратник и единомышленник, разделяющий общий путь и труды.",
-                ex: "«Вокруг ученого собрался кружок преданных сподвижников»."
-            },
-            {
-                id: 17,
-                word: "ВЕЛЕРЕЧИ́ВЫЙ",
-                plain: "Велеречивый",
-                pos: "прил.",
-                tag: "Книжное",
-                def: "Многословный, напыщенный, склонный к витиеватым фразам без сути.",
-                ex: "«Вместо короткого тоста он произнес длинную велеречивую речь»."
-            },
-            {
-                id: 18,
-                word: "РАЧИ́ТЕЛЬНЫЙ",
-                plain: "Рачительный",
-                pos: "прил.",
-                tag: "Редкое",
-                def: "Старательный, бережливый и разумно заботящийся о деле или хозяйстве.",
-                ex: "«Благодаря рачительному подходу проект завершили раньше срока»."
-            },
-            {
-                id: 19,
-                word: "ПО́ПРИЩЕ",
-                plain: "Поприще",
-                pos: "сущ.",
-                tag: "Книжное",
-                def: "Сфера деятельности, жизненная дорога или область применения талантов.",
-                ex: "«После работы инженером он решил попробовать себя на новом поприще»."
-            },
-            {
-                id: 20,
-                word: "КА́ВЕРЗА",
-                plain: "Каверза",
-                pos: "сущ.",
-                tag: "Редкое",
-                def: "Хитрая проделка, скрытый подвох или запутанная интрига.",
-                ex: "«В этом на первый взгляд простом договоре явно скрывалась каверза»."
-            },
-            {
-                id: 21,
-                word: "КВИНТЭССЕ́НЦИЯ",
-                plain: "Квинтэссенция",
-                pos: "сущ.",
-                tag: "Книжное",
-                def: "Самая главная, чистая сущность чего-либо; концентрированный итог.",
-                ex: "«Эта книга стала квинтэссенцией его тридцатилетних наблюдений»."
-            },
-            {
-                id: 22,
-                word: "АМБИВАЛЕ́НТНЫЙ",
-                plain: "Амбивалентный",
-                pos: "прил.",
-                tag: "Книжное",
-                def: "Двойственный; вызывающий два противоположных чувства одновременно.",
-                ex: "«Финал фильма оставляет амбивалентное послевкусие»."
-            },
-            {
-                id: 23,
-                word: "КАТА́РСИС",
-                plain: "Катарсис",
-                pos: "сущ.",
-                tag: "Книжное",
-                def: "Душевное очищение и просветление после сильного переживания.",
-                ex: "«Зрители выходили из зала в тишине, пережив настоящий катарсис»."
-            },
-            {
-                id: 24,
-                word: "САМОБЫ́ТНЫЙ",
-                plain: "Самобытный",
-                pos: "прил.",
-                tag: "Редкое",
-                def: "Своеобразный, неповторимый, не похожий ни на кого другого.",
-                ex: "«У этого режиссера удивительно самобытный визуальный почерк»."
-            },
-            {
-                id: 25,
-                word: "ПРОЗРЕ́НИЕ",
-                plain: "Прозрение",
-                pos: "сущ.",
-                tag: "Книжное",
-                def: "Внезапное, ясное понимание истины или сути происходящего.",
-                ex: "«Ответ пришел как внезапное прозрение во время утренней прогулки»."
-            }
+            { id: 1, word: "Благоле́пие", pos: "сущ.", tag: "старин.", def: "Величественная, торжественная красота и гармония, вызывающие светлое чувство.", ex: "«Осенний лес в тихий солнечный полдень поражал своим золотым благолепием»." },
+            { id: 2, word: "И́сподволь", pos: "нареч.", tag: "старин.", def: "Постепенно, понемногу, не сразу, незаметно для окружающих.", ex: "«Настоящее доверие выстраивается исподволь, через десятки мелких поступков»." },
+            { id: 3, word: "Отра́да", pos: "сущ.", tag: "редк.", def: "Утешение, душевное облегчение и тихая радость, согревающая сердце.", ex: "«Вечерняя прогулка у реки после шумного дня была для него настоящей отрадой»." },
+            { id: 4, word: "Экиво́ки", pos: "сущ.", tag: "книжн.", def: "Двусмысленные намеки, увертки и недомолвки вместо прямого ответа.", ex: "«Говорите прямо, без всяких экивоков — мы готовы услышать правду»." },
+            { id: 5, word: "Тщета́", pos: "сущ.", tag: "старин.", def: "Напрасность, бесполезность и суетность каких-либо усилий или надежд.", ex: "«Осознав тщету попыток спорить, он молча улыбнулся и сменил тему»." },
+            { id: 6, word: "Раде́ние", pos: "сущ.", tag: "старин.", def: "Усердие, искреннее старание и забота о важном деле.", ex: "«С таким радением и любовью к ремеслу мастер подходил к каждой детали»." },
+            { id: 7, word: "Взыска́тельный", pos: "прил.", tag: "книжн.", def: "Строгий, требовательный, обладающий тонким вкусом и высокими критериями.", ex: "«Книга придется по душе даже самому взыскательному читателю»." },
+            { id: 8, word: "Перипе́тия", pos: "сущ.", tag: "книжн.", def: "Внезапный поворот событий, неожиданное осложнение в жизни или сюжете.", ex: "«Читатели с замиранием сердца следили за всеми перипетиями судьбы героя»." },
+            { id: 9, word: "Суему́дрие", pos: "сущ.", tag: "старин.", def: "Ложная, показная мудрость; бесплодное умствование о пустяках.", ex: "«За громкими терминами в статье скрывалось обычное суемудрие»." },
+            { id: 10, word: "Не́га", pos: "сущ.", tag: "старин.", def: "Состояние полного покоя, приятного расслабления, блаженства и уюта.", ex: "«Утреннее солнце заливало комнату, и не хотелось покидать сладкую негу»." },
+            { id: 11, word: "Черто́г", pos: "сущ.", tag: "старин.", def: "Пышный дворец или величественное внутреннее пространство.", ex: "«Зимний лес напоминал сказочный хрустальный чертог в лунном свете»." },
+            { id: 12, word: "Благоволи́ть", pos: "глаг.", tag: "старин.", def: "Относиться с симпатией, доброжелательностью и покровительством.", ex: "«Удача явно благоволила смелым путешественникам в тот день»." },
+            { id: 13, word: "Упова́ние", pos: "сущ.", tag: "старин.", def: "Твердая, светлая надежда и вера в благополучный исход.", ex: "«Все их упования на скорое возвращение домой наконец оправдались»." },
+            { id: 14, word: "Све́точ", pos: "сущ.", tag: "старин.", def: "Источник истины, знания, просвещения и вдохновения.", ex: "«Книги во все времена оставались светочем разума и культуры»." },
+            { id: 15, word: "Лихоле́тье", pos: "сущ.", tag: "старин.", def: "Тяжелое, суровое время испытаний, бедствий и потрясений.", ex: "«Пройдя через лихолетье, люди особенно ценили мирный хлеб и тишину»." },
+            { id: 16, word: "Сподви́жник", pos: "сущ.", tag: "книжн.", def: "Верный соратник и единомышленник, разделяющий общий путь и труды.", ex: "«Вокруг ученого собрался кружок преданных сподвижников»." },
+            { id: 17, word: "Велеречи́вый", pos: "прил.", tag: "книжн.", def: "Многословный, напыщенный, склонный к витиеватым фразам без сути.", ex: "«Вместо короткого тоста он произнес длинную велеречивую речь»." },
+            { id: 18, word: "Рачи́тельный", pos: "прил.", tag: "редк.", def: "Старательный, бережливый и разумно заботящийся о деле или хозяйстве.", ex: "«Благодаря рачительному подходу проект завершили раньше срока»." },
+            { id: 19, word: "По́прище", pos: "сущ.", tag: "книжн.", def: "Сфера деятельности, жизненная дорога или область применения талантов.", ex: "«После работы инженером он решил попробовать себя на новом поприще»." },
+            { id: 20, word: "Ка́верза", pos: "сущ.", tag: "редк.", def: "Хитрая проделка, скрытый подвох или запутанная интрига.", ex: "«В этом на первый взгляд простом договоре явно скрывалась каверза»." },
+            { id: 21, word: "Квинтэссе́нция", pos: "сущ.", tag: "книжн.", def: "Самая главная, чистая сущность чего-либо; концентрированный итог.", ex: "«Эта книга стала квинтэссенцией его тридцатилетних наблюдений»." },
+            { id: 22, word: "Амбивале́нтный", pos: "прил.", tag: "книжн.", def: "Двойственный; вызывающий два противоположных чувства одновременно.", ex: "«Финал фильма оставляет амбивалентное послевкусие»." },
+            { id: 23, word: "Ката́рсис", pos: "сущ.", tag: "книжн.", def: "Душевное очищение и просветление после сильного эмоционального переживания.", ex: "«Зрители выходили из зала в тишине, пережив настоящий катарсис»." },
+            { id: 24, word: "Самобы́тный", pos: "прил.", tag: "редк.", def: "Своеобразный, неповторимый, не похожий ни на кого другого.", ex: "«У этого режиссера удивительно самобытный визуальный почерк»." },
+            { id: 25, word: "Прозре́ние", pos: "сущ.", tag: "книжн.", def: "Внезапное, ясное понимание истины или сути происходящего.", ex: "«Ответ пришел как внезапное прозрение во время утренней прогулки»." },
+            { id: 26, word: "Благоду́шие", pos: "сущ.", tag: "книжн.", def: "Мягкая доброта, спокойная приветливость и отсутствие злобы.", ex: "«После сытного обеда и хорошей беседы всех охватило тихое благодушие»." },
+            { id: 27, word: "Безмо́лвие", pos: "сущ.", tag: "книжн.", def: "Глубокая, торжественная тишина, полное отсутствие звуков.", ex: "«Ночная степь лежала в величественном, почти осязаемом безмолвии»." },
+            { id: 28, word: "Ве́домо", pos: "нареч.", tag: "старин.", def: "Известно, понятно, знакомо (часто в обороте «никому не ведомо»).", ex: "«Одному лишь старому смотрителю маяка было ведомо, когда стихнет шторм»." },
+            { id: 29, word: "Воздая́ние", pos: "сущ.", tag: "книжн.", def: "Заслуженная награда или расплата за совершенные дела.", ex: "«Он трудился не ради громкого воздаяния, а по велению совести»." },
+            { id: 30, word: "Всеце́ло", pos: "нареч.", tag: "книжн.", def: "Полностью, целиком, без остатка посвящая себя чему-либо.", ex: "«В те годы архитектор всецело отдался реставрации старинных соборов»." },
+            { id: 31, word: "Го́рний", pos: "прил.", tag: "старин.", def: "Высокий, небесный, возвышенный над земной суетой.", ex: "«На вершине перевала открывался чистый простор горнего воздуха»." },
+            { id: 32, word: "Гряду́щий", pos: "прил.", tag: "книжн.", def: "Будущий, приближающийся, тот, которому предстоит наступить.", ex: "«Перемены грядущего десятилетия уже угадывались в новых открытиях»." },
+            { id: 33, word: "Дерзнове́ние", pos: "сущ.", tag: "книжн.", def: "Смелое стремление к высокому, благородная отвага мысли.", ex: "«Без творческого дерзновения не рождается ни одно великое открытие»." },
+            { id: 34, word: "Диле́мма", pos: "сущ.", tag: "книжн.", def: "Необходимость сложного выбора между двумя равнозначными вариантами.", ex: "«Перед капитаном встала непростая дилемма: вернуться или идти сквозь туман»." },
+            { id: 35, word: "Досу́жий", pos: "прил.", tag: "редк.", def: "Праздный, вызванный скукой или бездельем («досужие домыслы»).", ex: "«Не стоит тратить силы на опровержение досужих разговоров»." },
+            { id: 36, word: "Единоду́шие", pos: "сущ.", tag: "книжн.", def: "Полное согласие во взглядах, чувствах и намерениях.", ex: "«Редкое единодушие команды помогло справиться с задачей за одну ночь»." },
+            { id: 37, word: "Жите́йский", pos: "прил.", tag: "редк.", def: "Обыденный, связанный с повседневной жизнью и практическим опытом.", ex: "«Его житейская мудрость всегда помогала находить простой выход»." },
+            { id: 38, word: "Заве́тный", pos: "прил.", tag: "книжн.", def: "Самый дорогой, сокровенный, бережно хранимый в душе.", ex: "«В старой шкатулке хранились заветные письма из далекой юности»." },
+            { id: 39, word: "Зи́ждиться", pos: "глаг.", tag: "книжн.", def: "Основываться, опираться на что-либо как на прочный фундамент.", ex: "«Крепкая дружба зиждется на взаимном уважении и честности»." },
+            { id: 40, word: "Злополу́чный", pos: "прил.", tag: "книжн.", def: "Несчастливый, принесший неудачу или череду неприятностей.", ex: "«Тот злополучный поезд опоздал ровно на пять минут»." },
+            { id: 41, word: "Изы́сканный", pos: "прил.", tag: "книжн.", def: "Тонкий, утонченный, отличающийся безупречным вкусом.", ex: "«В зале звучала изысканная мелодия виолончели»." },
+            { id: 42, word: "Иносказа́ние", pos: "сущ.", tag: "книжн.", def: "Выражение мысли намеком, через образ или скрытый смысл; аллегория.", ex: "«Старые притчи полны глубоких иносказаний о человеческой природе»." },
+            { id: 43, word: "Иско́нный", pos: "прил.", tag: "книжн.", def: "Изначальный, существующий с древнейших времен, коренной.", ex: "«Здесь бережно хранят исконные ремесла и северные традиции»." },
+            { id: 44, word: "И́стовый", pos: "прил.", tag: "старин.", def: "Ревностный, страстный, выполняемый с полной самоотдачей.", ex: "«С истовым упорством реставратор очищал слой за слоем старую фреску»." },
+            { id: 45, word: "Искуше́ние", pos: "сущ.", tag: "книжн.", def: "Сильный соблазн сделать что-то запретное или легкое вопреки принципам.", ex: "«Он устоял перед искушением бросить начатое на полпути»." },
+            { id: 46, word: "Краеуго́льный", pos: "прил.", tag: "книжн.", def: "Основной, главнейший, лежащий в основе всей идеи.", ex: "«Доверие стало краеугольным камнем их долгого сотрудничества»." },
+            { id: 47, word: "Кропотли́вый", pos: "прил.", tag: "редк.", def: "Требующий большого терпения, внимания к мелочам и усердия.", ex: "«Сборка часового механизма — работа по-настоящему кропотливая»." },
+            { id: 48, word: "Лакони́чный", pos: "прил.", tag: "книжн.", def: "Краткий, точный и выразительный, без лишних слов.", ex: "«Его ответ был предельно лаконичным, но исчерпывающим»." },
+            { id: 49, word: "Ле́пта", pos: "сущ.", tag: "книжн.", def: "Свой посильный, пусть и небольшой, но ценный вклад в общее дело.", ex: "«Каждый участник экспедиции внес свою лепту в составление карты»." },
+            { id: 50, word: "Лицезре́ть", pos: "глаг.", tag: "старин.", def: "Видеть собственными глазами, созерцать что-либо важное или прекрасное.", ex: "«С вершины холма путники могли лицезреть весь древний город»." },
+            { id: 51, word: "Лука́вство", pos: "сущ.", tag: "редк.", def: "Хитрость, коварство или игривая притворность.", ex: "«В его прищуре читалось добродушное лукавство»." },
+            { id: 52, word: "Малоду́шие", pos: "сущ.", tag: "книжн.", def: "Слабость духа, трусость и нерешительность в трудную минуту.", ex: "«В критический момент никто из экипажа не проявил малодушия»." },
+            { id: 53, word: "Мимолё́тный", pos: "прил.", tag: "книжн.", def: "Кратковременный, быстро проходящий, едва уловимый.", ex: "«Мимолетная улыбка незнакомца неожиданно подняла настроение на весь день»." },
+            { id: 54, word: "Мирозда́ние", pos: "сущ.", tag: "книжн.", def: "Вся Вселенная как единое, гармонично устроенное целое.", ex: "«Глядя на звездное небо, невольно задумываешься о тайнах мироздания»." },
+            { id: 55, word: "Мни́мый", pos: "прил.", tag: "книжн.", def: "Кажущийся, воображаемый, не существующий на самом деле.", ex: "«Страх перед переменами оказался совершенно мнимым»." },
+            { id: 56, word: "Насу́щный", pos: "прил.", tag: "книжн.", def: "Жизненно необходимый, первостепенный, самый важный прямо сейчас.", ex: "«На собрании обсуждали самые насущные вопросы благоустройства»." },
+            { id: 57, word: "Незы́блемый", pos: "прил.", tag: "книжн.", def: "Непоколебимый, прочный, неизменный во времени.", ex: "«Законы природы остаются незыблемыми независимо от наших желаний»." },
+            { id: 58, word: "Неиссяка́емый", pos: "прил.", tag: "книжн.", def: "Бесконечный, неистощимый, никогда не прекращающийся.", ex: "«Его неиссякаемый оптимизм заряжал энергией всю команду»." },
+            { id: 59, word: "Необори́мый", pos: "прил.", tag: "старин.", def: "Непреодолимый, такой сильный, что его невозможно победить.", ex: "«Необоримая тяга к морю снова позвала его в дальнее плавание»." },
+            { id: 60, word: "Непрело́жный", pos: "прил.", tag: "книжн.", def: "Бесспорный, не подлежащий сомнению или отмене.", ex: "«Уважение к чужому труду было для него непреложным правилом»." },
+            { id: 61, word: "Нисходи́ть", pos: "глаг.", tag: "старин.", def: "Спускаться сверху; охватывать душу (о покое или вдохновении).", ex: "«Вечером на старый сад нисходила прохлада и умиротворение»." },
+            { id: 62, word: "Обе́т", pos: "сущ.", tag: "старин.", def: "Торжественное обещание, данное самому себе или перед другими.", ex: "«Он дал себе твердый обет выучить язык и сдержал слово»." },
+            { id: 63, word: "Обольще́ние", pos: "сущ.", tag: "книжн.", def: "Самообман, увлечение ложной красотой или пустыми обещаниями.", ex: "«Без обольщения легким успехом они методично шли к цели»." },
+            { id: 64, word: "Одухотворё́нный", pos: "прил.", tag: "книжн.", def: "Наполненный высоким смыслом, вдохновением и внутренним светом.", ex: "«Ее лицо стало удивительно одухотворенным, когда она заговорила о музыке»." },
+            { id: 65, word: "Озаре́ние", pos: "сущ.", tag: "книжн.", def: "Внезапная яркая догадка, вспышка творческой мысли.", ex: "«Решение сложной задачи пришло как мгновенное озарение»." },
+            { id: 66, word: "Опло́т", pos: "сущ.", tag: "книжн.", def: "Надежная защита, крепость, главная опора чего-либо.", ex: "«Семья всегда оставалась для него тихой гаванью и надежным оплотом»." },
+            { id: 67, word: "Осмысле́ние", pos: "сущ.", tag: "книжн.", def: "Глубокое понимание сути, значения и причин происходящего.", ex: "«Для осмысления прочитанной книги потребовалось несколько дней тишины»." },
+            { id: 68, word: "Отрешё́нность", pos: "сущ.", tag: "книжн.", def: "Спокойное отстранение от суеты, погруженность в свой внутренний мир.", ex: "«Художник работал с полной отрешенностью от городского шума»." },
+            { id: 69, word: "Паради́гма", pos: "сущ.", tag: "книжн.", def: "Система взглядов, исходная модель или образец мышления эпохи.", ex: "«Новое открытие полностью изменило научную парадигму»." },
+            { id: 70, word: "Первозда́нный", pos: "прил.", tag: "книжн.", def: "Нетронутый, сохранившийся в своем изначальном, чистом виде.", ex: "«Горное озеро сохранило свою первозданную прозрачность»." },
+            { id: 71, word: "Плени́тельный", pos: "прил.", tag: "книжн.", def: "Очаровательный, притягивающий внимание своей красотой и обаянием.", ex: "«Пленительный аромат цветущего жасмина наполнял вечерний воздух»." },
+            { id: 72, word: "Подви́жничество", pos: "сущ.", tag: "книжн.", def: "Самоотверженный труд ради высокой цели или блага других людей.", ex: "«Работа сельских учителей прошлого века была настоящим подвижничеством»." },
+            { id: 73, word: "Подоплё́ка", pos: "сущ.", tag: "редк.", def: "Скрытая причина, тайная суть каких-либо событий или поступков.", ex: "«Лишь спустя годы стала ясна истинная подоплека того решения»." },
+            { id: 74, word: "Помы́слить", pos: "глаг.", tag: "книжн.", def: "Представить себе, допустить в мыслях, задуматься.", ex: "«Никто не мог и помыслить, что экспедиция продлится всю зиму»." },
+            { id: 75, word: "Посрами́ть", pos: "глаг.", tag: "старин.", def: "Опровергнуть скептиков делом, доказать свое превосходство.", ex: "«Молодой изобретатель блестяще посрамил всех сомневающихся»." },
+            { id: 76, word: "Прее́мственность", pos: "сущ.", tag: "книжн.", def: "Неразрывная связь между поколениями, передача опыта и традиций.", ex: "«В мастерской соблюдалась строгая преемственность старой школы»." },
+            { id: 77, word: "Преиспо́лненный", pos: "прил.", tag: "книжн.", def: "Наполненный до краев каким-либо сильным чувством или смыслом.", ex: "«Он произнес речь, преисполненную искренней благодарности»." },
+            { id: 78, word: "Преломле́ние", pos: "сущ.", tag: "книжн.", def: "Отражение или изменение явления в новом контексте или восприятии.", ex: "«Старый сюжет получил неожиданное преломление в современной пьесе»." },
+            { id: 79, word: "Преткнове́ние", pos: "сущ.", tag: "старин.", def: "Помеха, препятствие, главный спорный вопрос.", ex: "«Вопросы логистики стали главным камнем преткновения на переговорах»." },
+            { id: 80, word: "Притяза́ние", pos: "сущ.", tag: "книжн.", def: "Стремление получить что-либо, заявка на право или высокий статус.", ex: "«Его притязания на лидерство были подкреплены реальными результатами»." },
+            { id: 81, word: "Проница́тельный", pos: "прил.", tag: "книжн.", def: "Умеющий глубоко понимать людей и замечать скрытое от глаз.", ex: "«Проницательный взгляд врача сразу уловил усталость пациента»." },
+            { id: 82, word: "Просветле́ние", pos: "сущ.", tag: "книжн.", def: "Ясность ума, душевное облегчение и выход из состояния тревоги.", ex: "«После долгого разговора наступило долгожданное просветление»." },
+            { id: 83, word: "Равноде́нствие", pos: "сущ.", tag: "книжн.", def: "Момент года, когда день и ночь равны по продолжительности.", ex: "«После весеннего равноденствия солнце с каждым днем грело заметно сильнее»." },
+            { id: 84, word: "Разду́мье", pos: "сущ.", tag: "редк.", def: "Глубокое, неспешное размышление над важным вопросом.", ex: "«В тихом раздумье он прошелся по пустой набережной»." },
+            { id: 85, word: "Раскрепощё́нный", pos: "прил.", tag: "книжн.", def: "Свободный от внутренних зажимов, естественный и открытый.", ex: "«В кругу старых друзей он становился легким и раскрепощенным»." },
+            { id: 86, word: "Сверше́ние", pos: "сущ.", tag: "книжн.", def: "Достижение важной цели, воплощение смелого замысла в жизнь.", ex: "«Каждый новый год открывает простор для больших свершений»." },
+            { id: 87, word: "Своенра́вный", pos: "прил.", tag: "редк.", def: "Упрямый, поступающий по собственной прихоти, непредсказуемый.", ex: "«Своенравная горная река меняла русло после каждого ливня»." },
+            { id: 88, word: "Сердобо́льный", pos: "прил.", tag: "редк.", def: "Отзывчивый, жалостливый, готовый искренне сочувствовать и помогать.", ex: "«Сердобольная соседка принесла горячий чай и домашний пирог»." },
+            { id: 89, word: "Скита́лец", pos: "сущ.", tag: "книжн.", def: "Странник, путешественник, ищущий свой путь в дальних краях.", ex: "«В записках старого скитальца хранились истории десятков городов»." },
+            { id: 90, word: "Смире́ние", pos: "сущ.", tag: "книжн.", def: "Спокойное принятие реальности без гордыни и лишней суеты.", ex: "«С мудрым смирением он принял погоду, задержавшую вылет»." },
+            { id: 91, word: "Созерца́ние", pos: "сущ.", tag: "книжн.", def: "Сосредоточенное, спокойное наблюдение за красотой мира или идеей.", ex: "«Созерцание бегущих облаков возвращает мыслям ясность»." },
+            { id: 92, word: "Сокрове́нный", pos: "прил.", tag: "книжн.", def: "Тайный, глубоко личный, бережно хранимый в глубине души.", ex: "«Он поделился самой сокровенной мечтой своего детства»." },
+            { id: 93, word: "Соприча́стность", pos: "сущ.", tag: "книжн.", def: "Чувство живой связи с общим делом, историей или судьбой другого.", ex: "«Зрители ощущали удивительную сопричастность происходящему на сцене»." },
+            { id: 94, word: "Стоици́зм", pos: "сущ.", tag: "филос.", def: "Твердость духа, мужество и спокойствие перед лицом любых испытаний.", ex: "«С поразительным стоицизмом он перенес все трудности зимней зимовки»." },
+            { id: 95, word: "Су́меречный", pos: "прил.", tag: "книжн.", def: "Полутемный, загадочный, относящийся к переходу между днем и ночью.", ex: "«В сумеречной тишине библиотеки горели лишь зеленые настольные лампы»." },
+            { id: 96, word: "Тре́петный", pos: "прил.", tag: "книжн.", def: "Бережный, нежный, полный волнения и глубокого уважения.", ex: "«С трепетным вниманием архивариус перелистывал рукопись XVIII века»." },
+            { id: 97, word: "Умиротворе́ние", pos: "сущ.", tag: "книжн.", def: "Глубокое душевное спокойствие, согласие с собой и миром.", ex: "«Вечерний звон колоколов принес в душу тихое умиротворение»." },
+            { id: 98, word: "Филантро́п", pos: "сущ.", tag: "книжн.", def: "Человек, бескорыстно помогающий людям и поддерживающий культуру.", ex: "«Благодаря меценату и филантропу в городе открылась бесплатная школа»." },
+            { id: 99, word: "Эвфеми́зм", pos: "сущ.", tag: "книжн.", def: "Мягкое, вежливое выражение, заменяющее резкое или прямое слово.", ex: "«Сказать „человек почтенного возраста“ — красивый эвфемизм»." },
+            { id: 100, word: "Эпи́лог", pos: "сущ.", tag: "книжн.", def: "Заключительная часть произведения, подводящая итог всей истории.", ex: "«В коротком эпилоге автор рассказал, как сложились судьбы героев»." },
+            { id: 101, word: "Аллего́рия", pos: "сущ.", tag: "книжн.", def: "Выражение отвлеченной идеи через конкретный художественный образ.", ex: "«Вся эта сказка — прозрачная аллегория человеческого упрямства»." },
+            { id: 102, word: "Альтруи́зм", pos: "сущ.", tag: "филос.", def: "Бескорыстная забота о благе других людей, готовность помогать без выгоды.", ex: "«Его альтруизм проявлялся не в громких словах, а в ежедневной поддержке»." },
+            { id: 103, word: "Апоге́й", pos: "сущ.", tag: "книжн.", def: "Высшая точка, пик расцвета, славы или развития чего-либо.", ex: "«Концерт достиг своего апогея, когда зал запел вместе с оркестром»." },
+            { id: 104, word: "Аскети́зм", pos: "сущ.", tag: "филос.", def: "Добровольное ограничение в комфорте и излишествах ради ясности ума.", ex: "«В интерьере его кабинета царил строгий, продуманный аскетизм»." },
+            { id: 105, word: "Баловень", pos: "сущ.", tag: "редк.", def: "Человек, которому во всем сопутствует удача и всеобщее внимание.", ex: "«Он слыл баловнем судьбы, но за легкими победами стояли годы труда»." },
+            { id: 106, word: "Безмяте́жный", pos: "прил.", tag: "книжн.", def: "Ничем не омраченный, абсолютно спокойный и тихий.", ex: "«Над бухтой стояло безмятежное июльское утро»." },
+            { id: 107, word: "Беспристра́стный", pos: "прил.", tag: "книжн.", def: "Справедливый, объективный, не поддающийся личным симпатиям.", ex: "«Судья вынес взвешенное и беспристрастное решение»." },
+            { id: 108, word: "Благове́стный", pos: "прил.", tag: "старин.", def: "Приносящий добрую весть, торжественно-радостный.", ex: "«Над площадью плыл густой благовестный звон колоколов»." },
+            { id: 109, word: "Бренно́сть", pos: "сущ.", tag: "филос.", def: "Преходящий характер, недолговечность всего земного и материального.", ex: "«Размышления о бренности бытия побуждали его ценить каждую встречу»." },
+            { id: 110, word: "Бурле́ск", pos: "сущ.", tag: "книжн.", def: "Яркая пародия, сочетание высокого стиля с комическим содержанием.", ex: "«Спектакль был поставлен в жанре остроумного театрального бурлеска»." },
+            { id: 111, word: "Ва́льяжный", pos: "прил.", tag: "редк.", def: "Солидный, неторопливый, исполненный спокойного достоинства.", ex: "«Кот вальяжно растянулся на подоконнике под теплыми лучами»." },
+            { id: 112, word: "Вдохнове́нный", pos: "прил.", tag: "книжн.", def: "Охваченный творческим подъемом, воодушевленный высокой идеей.", ex: "«Его вдохновенный рассказ о путешествии увлек всех за столом»." },
+            { id: 113, word: "Вероя́тностный", pos: "прил.", tag: "книжн.", def: "Основанный на оценке шансов и возможных сценариев развития событий.", ex: "«Аналитики построили вероятностную модель погоды на зиму»." },
+            { id: 114, word: "Ветхозаве́тный", pos: "прил.", tag: "старин.", def: "Древний, патриархальный, относящийся к глубокой старине.", ex: "«В деревне еще сохранились ветхозаветные устои гостеприимства»." },
+            { id: 115, word: "Витиева́тый", pos: "прил.", tag: "книжн.", def: "Замысловатый, украшенный сложными оборотами, непрямой.", ex: "«Вместо простого извинения он прислал длинное витиеватое письмо»." },
+            { id: 116, word: "Внеза́пность", pos: "сущ.", tag: "книжн.", def: "Неожиданность, стремительность появления чего-либо.", ex: "«Внезапность летнего ливня застала прохожих врасплох»." },
+            { id: 117, word: "Вольноду́мец", pos: "сущ.", tag: "старин.", def: "Человек, мыслящий независимо и смело ставящий под сомнение догмы.", ex: "«В салоне XIX века его считали дерзким вольнодумцем»." },
+            { id: 118, word: "Воодушевле́ние", pos: "сущ.", tag: "книжн.", def: "Душевный подъем, живой энтузиазм и готовность действовать.", ex: "«С новым воодушевлением команда взялась за разработку прототипа»." },
+            { id: 119, word: "Всеобъе́млющий", pos: "прил.", tag: "книжн.", def: "Охватывающий все стороны явления, исчерпывающий, полный.", ex: "«Автор подготовил всеобъемлющий обзор истории архитектуры»." },
+            { id: 120, word: "Вы́чурный", pos: "прил.", tag: "книжн.", def: "Чрезмерно затейливый, перегруженный украшениями в ущерб простоте.", ex: "«Фасад здания казался слишком вычурным на фоне строгих соседних домов»." },
+            { id: 121, word: "Гедони́зм", pos: "сущ.", tag: "филос.", def: "Философия, видящая смысл жизни в радости, эстетике и удовольствии.", ex: "«Умеренный гедонизм помогает находить вкус в простых повседневных вещах»." },
+            { id: 122, word: "Глаша́тай", pos: "сущ.", tag: "старин.", def: "Вестник, открыто провозглашающий новые идеи или важные новости.", ex: "«Поэт стал глашатаем перемен для всего своего поколения»." },
+            { id: 123, word: "Глуби́нный", pos: "прил.", tag: "книжн.", def: "Коренной, внутренний, скрытый в самой основе явления.", ex: "«Поступок имел глубинные причины, понятные лишь близким людям»." },
+            { id: 124, word: "Гостеприи́мство", pos: "сущ.", tag: "книжн.", def: "Радушие, искреннее желание тепло принять и угостить гостя.", ex: "«Кавказское гостеприимство славится своей щедростью и открытостью»." },
+            { id: 125, word: "Града́ция", pos: "сущ.", tag: "книжн.", def: "Постепенный переход от одного состояния или оттенка к другому.", ex: "«На закате небо переливалось десятками тонких градаций розового»." },
+            { id: 126, word: "Да́льновидный", pos: "прил.", tag: "книжн.", def: "Прозорливый, умеющий заранее предвидеть последствия своих шагов.", ex: "«Дальновидный руководитель всегда вкладывается в обучение людей»." },
+            { id: 127, word: "Делика́тный", pos: "прил.", tag: "книжн.", def: "Тактичный, чуткий, осторожный в обращении с чувствами других.", ex: "«Он нашел деликатный способ указать коллеге на неточность»." },
+            { id: 128, word: "Деспоти́чный", pos: "прил.", tag: "книжн.", def: "Самовластный, не терпящий возражений и чужого мнения.", ex: "«Деспотичный характер капитана делал плавание тяжелым испытанием»." },
+            { id: 129, word: "Дифира́мб", pos: "сущ.", tag: "книжн.", def: "Восторженная, преувеличенная похвала в чей-либо адрес.", ex: "«Критики пели дифирамбы дебютному роману молодого писателя»." },
+            { id: 130, word: "Доброде́тель", pos: "сущ.", tag: "филос.", def: "Положительное нравственное качество, стремление к добру.", ex: "«Терпение и честность во все времена считались главными добродетелями»." },
+            { id: 131, word: "Догма́т", pos: "сущ.", tag: "книжн.", def: "Положение, принимаемое на веру как непреложная истина без критики.", ex: "«Наука движется вперед, когда проверяет устоявшиеся догматы»." },
+            { id: 132, word: "Достоприме́чательный", pos: "прил.", tag: "редк.", def: "Заслуживающий особого внимания, примечательный, памятный.", ex: "«В тот достопримечательный вечер состоялось их первое знакомство»." },
+            { id: 133, word: "Душе́вный", pos: "прил.", tag: "редк.", def: "Искренний, теплый, полный сердечного участия и простоты.", ex: "«Разговор на кухне получился по-настоящему душевным»." },
+            { id: 134, word: "Естествозна́ние", pos: "сущ.", tag: "старин.", def: "Совокупность наук о природе и законах окружающего мира.", ex: "«В юности он с увлечением читал книги по естествознанию»." },
+            { id: 135, word: "Жизнесто́йкость", pos: "сущ.", tag: "книжн.", def: "Способность сохранять силу духа и восстанавливаться после ударов судьбы.", ex: "«Жизнестойкость человека раскрывается именно в периоды перемен»." },
+            { id: 136, word: "Забве́ние", pos: "сущ.", tag: "книжн.", def: "Утрата памяти о чем-либо; состояние глубокого покоя и отрешенности.", ex: "«Археологи спасли от забвения десятки уникальных рукописей»." },
+            { id: 137, word: "Закономерность", pos: "сущ.", tag: "книжн.", def: "Устойчивая, повторяющаяся связь между явлениями и событиями.", ex: "«В череде случайностей исследователь разглядел четкую закономерность»." },
+            { id: 138, word: "Здравомы́слие", pos: "сущ.", tag: "книжн.", def: "Трезвый, рассудительный и практичный взгляд на вещи.", ex: "«В любой спорной ситуации его выручало природное здравомыслие»." },
+            { id: 139, word: "Злободне́вный", pos: "прил.", tag: "книжн.", def: "Острый, актуальный, волнующий общество именно сейчас.", ex: "«Статья затрагивала самые злободневные вопросы городской экологии»." },
+            { id: 140, word: "Знамена́тельный", pos: "прил.", tag: "книжн.", def: "Важный, имеющий особое значение для будущего.", ex: "«Открытие обсерватории стало знаменательным событием для всего региона»." },
+            { id: 141, word: "Иди́ллия", pos: "сущ.", tag: "книжн.", def: "Мирная, счастливая и безмятежная жизнь в гармонии с природой.", ex: "«Утренний чай на веранде с видом на горы казался настоящей идиллией»." },
+            { id: 142, word: "Извая́ние", pos: "сущ.", tag: "книжн.", def: "Скульптурное изображение, высеченное из камня или отлитое из металла.", ex: "«В центре старинного парка возвышалось мраморное изваяние»." },
+            { id: 143, word: "Изрече́ние", pos: "сущ.", tag: "книжн.", def: "Краткая, меткая, глубокая по смыслу фраза или афоризм.", ex: "«Над входом в библиотеку было выбито латинское изречение»." },
+            { id: 144, word: "Иллюзо́рный", pos: "прил.", tag: "книжн.", def: "Призрачный, обманчивый, существующий лишь в воображении.", ex: "«Надежда на мгновенный результат оказалась иллюзорной»." },
+            { id: 145, word: "Импоза́нтный", pos: "прил.", tag: "книжн.", def: "Производящий сильное впечатление своим видом, осанкой и манерами.", ex: "«В зал вошел импозантный мужчина в идеально сшитом пальто»." },
+            { id: 146, word: "Ине́ртность", pos: "сущ.", tag: "книжн.", def: "Пассивность, нежелание менять привычный ход дел, медлительность.", ex: "«Преодолеть инертность мышления — первый шаг к новому решению»." },
+            { id: 147, word: "Инсинуа́ция", pos: "сущ.", tag: "книжн.", def: "Клеветнический вымысел, тайный намек с целью опорочить кого-либо.", ex: "«Он спокойно отверг все беспочвенные инсинуации оппонентов»." },
+            { id: 148, word: "Иро́ния", pos: "сущ.", tag: "книжн.", def: "Тонкая скрытая насмешка, облеченная в форму одобрения или серьезности.", ex: "«В его голосе звучала легкая, дружелюбная ирония»." },
+            { id: 149, word: "Искроме́тный", pos: "прил.", tag: "книжн.", def: "Яркий, живой, блестящий, полный остроумия и энергии.", ex: "«Зрители смеялись над искрометными диалогами комедии»." },
+            { id: 150, word: "Исполи́нский", pos: "прил.", tag: "старин.", def: "Огромный, гигантский, поражающий своими масштабами.", ex: "«Исполинские сосны укрывали тропу от полуденного зноя»." },
+            { id: 151, word: "Калейдоско́п", pos: "сущ.", tag: "книжн.", def: "Быстрая, пестрая смена лиц, событий и впечатлений.", ex: "«Неделя в новом городе пролетела как яркий калейдоскоп встреч»." },
+            { id: 152, word: "Кано́н", pos: "сущ.", tag: "книжн.", def: "Устоявшееся правило, образец или классическая норма в искусстве.", ex: "«Мастер смело нарушил привычный канон и создал новый жанр»." },
+            { id: 153, word: "Колли́зия", pos: "сущ.", tag: "книжн.", def: "Столкновение противоположных взглядов, интересов или сил.", ex: "«В основе драмы лежит острая нравственная коллизия»." },
+            { id: 154, word: "Компроми́сс", pos: "сущ.", tag: "книжн.", def: "Соглашение на основе взаимных уступок ради общего результата.", ex: "«После долгих переговоров стороны нашли разумный компромисс»." },
+            { id: 155, word: "Контра́ст", pos: "сущ.", tag: "книжн.", def: "Резко выраженная противоположность свойств, красок или настроений.", ex: "«Контраст между тихим двориком и шумным проспектом поражал»." },
+            { id: 156, word: "Корректный", pos: "прил.", tag: "книжн.", def: "Вежливый, сдержанный и точный в словах и поступках.", ex: "«Даже в остром споре он оставался предельно корректным»." },
+            { id: 157, word: "Красноре́чие", pos: "сущ.", tag: "книжн.", def: "Дар говорить ярко, убедительно, красиво и образно.", ex: "«Природное красноречие помогало ему удерживать внимание любой аудитории»." },
+            { id: 158, word: "Кульмина́ция", pos: "сущ.", tag: "книжн.", def: "Момент наивысшего напряжения в развитии сюжета или события.", ex: "«Кульминация спектакля заставила весь зал затаить дыхание»." },
+            { id: 159, word: "Лаби́льный", pos: "прил.", tag: "книжн.", def: "Подвижный, изменчивый, быстро переходящий из одного состояния в другое.", ex: "«Весенняя погода в горах отличается лабильным характером»." },
+            { id: 160, word: "Лейтмоти́в", pos: "сущ.", tag: "книжн.", def: "Главная мысль или образ, проходящий через все произведение.", ex: "«Лейтмотивом всей книги стала тема возвращения домой»." },
+            { id: 161, word: "Лири́ческий", pos: "прил.", tag: "книжн.", def: "Проникнутый тонким чувством, поэтичностью и душевной теплотой.", ex: "«В фильме было много светлых лирических сцен»." },
+            { id: 162, word: "Магистра́льный", pos: "прил.", tag: "книжн.", def: "Главный, определяющий основное направление развития.", ex: "«Это стало магистральной темой его научных исследований»." },
+            { id: 163, word: "Меланхо́лия", pos: "сущ.", tag: "книжн.", def: "Тихая, задумчивая грусть, склонность к созерцательности.", ex: "«Осенний дождь за окном навевал легкую, поэтичную меланхолию»." },
+            { id: 164, word: "Метаморфо́за", pos: "сущ.", tag: "книжн.", def: "Глубокое превращение, полное изменение формы или характера.", ex: "«За год старый заброшенный завод пережил удивительную метаморфозу»." },
+            { id: 165, word: "Мецена́т", pos: "сущ.", tag: "книжн.", def: "Покровитель наук и искусств, бескорыстно поддерживающий таланты.", ex: "«На средства мецената в городе отреставрировали старый театр»." },
+            { id: 166, word: "Мировоззре́ние", pos: "сущ.", tag: "филос.", def: "Система взглядов человека на мир, жизнь и свое место в ней.", ex: "«Путешествия заметно расширили его кругозор и мировоззрение»." },
+            { id: 167, word: "Многогра́нный", pos: "прил.", tag: "книжн.", def: "Разносторонний, богатый талантами, оттенками и проявлениями.", ex: "«Он был многогранным человеком: инженером, музыкантом и отличным рассказчиком»." },
+            { id: 168, word: "Монумента́льный", pos: "прил.", tag: "книжн.", def: "Величественный, грандиозный, созданный на века.", ex: "«Монументальный мост соединил два берега широкой реки»." },
+            { id: 169, word: "Назида́ние", pos: "сущ.", tag: "старин.", def: "Поучение, добрый совет, направленный на воспитание и пользу.", ex: "«Старик рассказал эту историю не ради упрека, а в назидание молодым»." },
+            { id: 170, word: "Наррати́в", pos: "сущ.", tag: "книжн.", def: "Связное повествование, способ осмысления и подачи истории.", ex: "«Автор выстроил увлекательный нарратив вокруг забытой экспедиции»." },
+            { id: 171, word: "Невозмути́мый", pos: "прил.", tag: "книжн.", def: "Сохраняющий полное спокойствие и хладнокровие в любой ситуации.", ex: "«Капитан оставался невозмутимым даже в сильный шторм»." },
+            { id: 172, word: "Недю́жинный", pos: "прил.", tag: "редк.", def: "Выдающийся, незаурядный, значительно превышающий обычный уровень.", ex: "«Для решения этой задачи потребовалась недюжинная выдержка»." },
+            { id: 173, word: "Неизглади́мый", pos: "прил.", tag: "книжн.", def: "Незабываемый, оставивший глубокий след в памяти и душе.", ex: "«Первая встреча с океаном произвела на него неизгладимое впечатление»." },
+            { id: 174, word: "Непоколеби́мый", pos: "прил.", tag: "книжн.", def: "Твердый, стойкий, верный своим убеждениям до конца.", ex: "«Его непоколебимая вера в успех поддерживала всю команду»." },
+            { id: 175, word: "Непринуждё́нный", pos: "прил.", tag: "книжн.", def: "Легкий, естественный, лишенный скованности и натянутости.", ex: "«Беседа за ужином текла свободно и непринужденно»." },
+            { id: 176, word: "Неутоми́мый", pos: "прил.", tag: "книжн.", def: "Не знающий усталости, полный неисчерпаемой энергии и бодрости.", ex: "«Неутомимый исследователь каждый год отправлялся в новые экспедиции»." },
+            { id: 177, word: "Ностальги́я", pos: "сущ.", tag: "книжн.", def: "Светлая тоска по родному дому, прошлому или ушедшим временам.", ex: "«Запах свежей выпечки вызвал теплую ностальгию по детству»." },
+            { id: 178, word: "Нюа́нс", pos: "сущ.", tag: "книжн.", def: "Тонкий оттенок смысла, едва заметная, но важная деталь.", ex: "«Мастерство переводчика проявляется в передаче тончайших нюансов»." },
+            { id: 179, word: "Обая́ние", pos: "сущ.", tag: "книжн.", def: "Притягательная сила, очарование личности или места.", ex: "«Старый квартал сохранил неповторимое обаяние ушедшей эпохи»." },
+            { id: 180, word: "Обстоя́тельный", pos: "прил.", tag: "редк.", def: "Подробный, вдумчивый, основательный и неторопливый.", ex: "«Он дал обстоятельный ответ на каждый заданный вопрос»." },
+            { id: 181, word: "Одиссе́я", pos: "сущ.", tag: "книжн.", def: "Долгое, полное приключений и испытаний странствие.", ex: "«Их зимняя одиссея по северным дорогам завершилась благополучно»." },
+            { id: 182, word: "Окрылё́нный", pos: "прил.", tag: "книжн.", def: "Воодушевленный успехом или надеждой, полный радостных сил.", ex: "«Окрыленный поддержкой друзей, он принялся за новую картину»." },
+            { id: 183, word: "Олицетворе́ние", pos: "сущ.", tag: "книжн.", def: "Воплощение какой-либо черты или идеи в живом образе.", ex: "«Старый маяк стал олицетворением надежды для моряков»." },
+            { id: 184, word: "Опрометчивый", pos: "прил.", tag: "книжн.", def: "Поспешный, недостаточно обдуманный, рискованный.", ex: "«Не стоит принимать опрометчивых решений на эмоциях»." },
+            { id: 185, word: "Ортодокса́льный", pos: "прил.", tag: "книжн.", def: "Неуклонно придерживающийся традиционных взглядов и правил.", ex: "«Он оставался ортодоксальным сторонником классической школы живописи»." },
+            { id: 186, word: "Осяза́емый", pos: "прил.", tag: "книжн.", def: "Реальный, ощутимый, явный, который можно почувствовать.", ex: "«Первые осязаемые результаты работы появились уже через месяц»." },
+            { id: 187, word: "Открове́ние", pos: "сущ.", tag: "книжн.", def: "Неожиданное открытие истины, глубокое и искреннее признание.", ex: "«Эта книга стала для многих читателей настоящим откровением»." },
+            { id: 188, word: "Парадо́кс", pos: "сущ.", tag: "филос.", def: "Неожиданное явление или суждение, противоречащее привычной логике.", ex: "«Парадокс в том, что чем меньше спешишь, тем больше успеваешь»." },
+            { id: 189, word: "Пате́тика", pos: "сущ.", tag: "книжн.", def: "Страстная, возвышенная эмоциональность в речи или искусстве.", ex: "«В его словах не было фальшивой патетики — только искренность»." },
+            { id: 190, word: "Перспекти́ва", pos: "сущ.", tag: "книжн.", def: "Вид вдаль; планы и возможности будущего развития.", ex: "«С холма открывалась широкая перспектива на долину и реку»." },
+            { id: 191, word: "Пиете́т", pos: "сущ.", tag: "книжн.", def: "Глубокое уважение, благоговение перед кем-либо или чем-либо.", ex: "«Ученики с большим пиететом относились к своему наставнику»." },
+            { id: 192, word: "Плодотво́рный", pos: "прил.", tag: "книжн.", def: "Приносящий богатые результаты, успешный и продуктивный.", ex: "«Встреча оказалась на редкость плодотворной для обоих коллективов»." },
+            { id: 193, word: "Пове́рхностный", pos: "прил.", tag: "книжн.", def: "Неглубокий, беглый, ограничивающийся лишь внешней стороной.", ex: "«Поверхностный взгляд не позволяет заметить скрытую красоту замысла»." },
+            { id: 194, word: "Подли́нный", pos: "прил.", tag: "книжн.", def: "Настоящий, истинный, не поддельный, искренний.", ex: "«Подлинное мастерство всегда выглядит легким и естественным»." },
+            { id: 195, word: "Полноце́нный", pos: "прил.", tag: "книжн.", def: "Обладающий всеми нужными качествами, богатый и насыщенный.", ex: "«Для ясности ума необходим полноценный отдых на природе»." },
+            { id: 196, word: "Постула́т", pos: "сущ.", tag: "филос.", def: "Исходное положение теории, принимаемое за основу рассуждений.", ex: "«Главный постулат его методики — регулярность важнее сверхусилий»." },
+            { id: 197, word: "Прагмати́чный", pos: "прил.", tag: "книжн.", def: "Практичный, ориентированный на реальную пользу и результат.", ex: "«Прагматичный подход помог избежать лишних затрат времени»." },
+            { id: 198, word: "Превосхо́дство", pos: "сущ.", tag: "книжн.", def: "Перевес в силе, мастерстве, качестве или знаниях.", ex: "«Команда доказала свое превосходство в честной игре»." },
+            { id: 199, word: "Предвосхити́ть", pos: "глаг.", tag: "книжн.", def: "Угадать заранее, опередить события или ожидания.", ex: "«Инженер сумел предвосхитить будущие запросы пользователей»." },
+            { id: 200, word: "Прерогати́ва", pos: "сущ.", tag: "книжн.", def: "Исключительное право, преимущество, принадлежащее кому-либо.", ex: "«Окончательный выбор маршрута оставался прерогативой проводника»." },
+            { id: 201, word: "Приорите́т", pos: "сущ.", tag: "книжн.", def: "Первенство по времени или важности среди других задач.", ex: "«Качество исполнения всегда было для студии главным приоритетом»." },
+            { id: 202, word: "Прогресси́вный", pos: "прил.", tag: "книжн.", def: "Передовой, стремящийся к развитию, обновлению и улучшению.", ex: "«В школе внедрили прогрессивную систему практических занятий»." },
+            { id: 203, word: "Продукти́вный", pos: "прил.", tag: "книжн.", def: "Плодотворный, приносящий ощутимую пользу и конкретные итоги.", ex: "«Утренние часы оказались самыми продуктивными для работы над текстом»." },
+            { id: 204, word: "Про́мысел", pos: "сущ.", tag: "старин.", def: "Ремесло, занятие для добывания средств к жизни; высшее попечение.", ex: "«Резьба по дереву издавна была главным промыслом этого края»." },
+            { id: 205, word: "Равнове́сие", pos: "сущ.", tag: "книжн.", def: "Устойчивое состояние покоя, гармония между противоположными силами.", ex: "«Прогулка у воды быстро восстановила душевное равновесие»." },
+            { id: 206, word: "Раду́шие", pos: "сущ.", tag: "редк.", def: "Сердечное, ласковое и приветливое отношение к людям.", ex: "«Хозяева встретили путников с искренним радушием»." },
+            { id: 207, word: "Резона́нс", pos: "сущ.", tag: "книжн.", def: "Живой отклик, широкое обсуждение и эмоциональная реакция общества.", ex: "«Фильм вызвал большой общественный резонанс»." },
+            { id: 208, word: "Ренесса́нс", pos: "сущ.", tag: "книжн.", def: "Эпоха расцвета культуры; новое возрождение интереса к чему-либо.", ex: "«Виниловые пластинки переживают настоящий ренессанс»." },
+            { id: 209, word: "Ретроспекти́ва", pos: "сущ.", tag: "книжн.", def: "Взгляд в прошлое, обзор пройденного пути или работ за многие годы.", ex: "«В музее открылась большая ретроспектива работ художника»." },
+            { id: 210, word: "Самооблада́ние", pos: "сущ.", tag: "книжн.", def: "Умение владеть собой, сохранять хладнокровие и выдержку.", ex: "«Самообладание пилота помогло благополучно посадить самолет»." },
+            { id: 211, word: "Симбио́з", pos: "сущ.", tag: "книжн.", def: "Тесное, взаимовыгодное сосуществование и сотрудничество.", ex: "«Архитектура здания стала удачным симбиозом дерева и стекла»." },
+            { id: 212, word: "Скептици́зм", pos: "сущ.", tag: "филос.", def: "Критическое, недоверчивое отношение, привычка проверять факты.", ex: "«Здоровый скептицизм защищает от поспешных выводов»." },
+            { id: 213, word: "Созида́тельный", pos: "прил.", tag: "книжн.", def: "Творческий, направленный на создание нового и полезного.", ex: "«Созидательный труд приносит глубокое внутреннее удовлетворение»." },
+            { id: 214, word: "Солида́рность", pos: "сущ.", tag: "книжн.", def: "Единство убеждений и действий, взаимная поддержка и сплоченность.", ex: "«Жители района проявили удивительную солидарность в трудную минуту»." },
+            { id: 215, word: "Спонта́нный", pos: "прил.", tag: "книжн.", def: "Возникающий самопроизвольно, по внутреннему порыву, без плана.", ex: "«Спонтанная поездка к морю стала лучшим воспоминанием лета»." },
+            { id: 216, word: "Степе́нный", pos: "прил.", tag: "редк.", def: "Рассудительный, солидный, неторопливый и уравновешенный.", ex: "«Степенный разговор за самоваром затянулся до полуночи»." },
+            { id: 217, word: "Стреми́тельный", pos: "прил.", tag: "книжн.", def: "Очень быстрый, порывистый, развивающийся с большой скоростью.", ex: "«Стремительный горный поток пенясь бежал между валунами»." },
+            { id: 218, word: "Сувере́нный", pos: "прил.", tag: "книжн.", def: "Независимый, самостоятельный, обладающий полнотой власти над собой.", ex: "«Каждый человек имеет право на суверенное пространство мыслей»." },
+            { id: 219, word: "Такти́чность", pos: "сущ.", tag: "книжн.", def: "Чувство меры, умение вести себя деликатно и не задевать других.", ex: "«Тактичность собеседника сразу расположила к откровенному разговору»." },
+            { id: 220, word: "Триу́мф", pos: "сущ.", tag: "книжн.", def: "Блестящая победа, выдающийся успех и всеобщее признание.", ex: "«Премьера симфонии завершилась подлинным триумфом композитора»." }
         ];
 
         // =========================================================================
-        // 2. СОСТОЯНИЕ И ПРЕДЗАПОЛНЕНИЕ ПРИ ПЕРВОМ ЗАПУСКЕ
+        // 2. СОХРАНЕНИЕ В TELEGRAM CLOUDSTORAGE (ЧАНКИ) + LOCALSTORAGE
         // =========================================================================
-        const STORAGE_KEY = 'slovo_dnya_clean_final_v1';
+        const LS_KEY = 'slovo_dnya_final_v1';
+        const TG_PREFIX = 'sd_v1_';
+        const CHUNK_SIZE = 350;
+        const DAILY_BATCH = 15;
 
         let state = {
-            deckIds: [],          // Очередь карточек на главном экране
-            slovnikIds: [],       // Словник (свайп вправо)
-            archiveIds: [],       // Архив (свайп влево)
-            todayCount: 3,        // Счетчик дня
+            deckIds: [],
+            savedIds: [],
+            archiveIds: [],
+            seenIds: [],
             lastDate: '',
-            theme: 'light'
+            theme: 'light',
+            updatedAt: 0
         };
 
-        let historyStack = [];    // История свайпов для кнопки отмены (↺)
+        let sessionSwipedCount = 0;
+        let sessionSeenIds = [];
+        let historyStack = [];
         let isAnimating = false;
         let currentTab = 'cards';
+        let cloudReady = false;
 
-        // Переменные для сессии Ревью
-        let reviewQueue = [];
-        let reviewTotal = 0;
-        let reviewRemembered = 0;
-        let reviewRevealed = false;
+        // Переменные Ревью (квиз на 4 варианта)
+        let reviewQuestions = [];
+        let reviewIndex = 0;
+        let reviewScore = 0;
+        let reviewAnswered = false;
+
+        const tg = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
+        if (tg) {
+            try {
+                tg.ready();
+                tg.expand();
+            } catch (_) {}
+        }
 
         function getTodayStr() {
             const d = new Date();
             return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
         }
 
-        function initDefaultState() {
-            // Предзаполняем: 3 слова в Словнике, 2 в Архиве, остальные 20 в стопке
-            state.slovnikIds = [1, 2, 3];      // Благолепие, Исподволь, Отрада
-            state.archiveIds = [4, 5];         // Экивоки, Тщета
-            state.deckIds = WORDS.filter(w => ![1, 2, 3, 4, 5].includes(w.id)).map(w => w.id);
-            state.todayCount = 3;
-            state.lastDate = getTodayStr();
-            state.theme = 'light';
+        function seededShuffle(arr, seedStr) {
+            let h = 2166136261;
+            for (let i = 0; i < seedStr.length; i++) {
+                h ^= seedStr.charCodeAt(i);
+                h = Math.imul(h, 16777619);
+            }
+            const copy = [...arr];
+            for (let i = copy.length - 1; i > 0; i--) {
+                h = (h * 1664525 + 1013904223) >>> 0;
+                const j = h % (i + 1);
+                [copy[i], copy[j]] = [copy[j], copy[i]];
+            }
+            return copy;
         }
 
-        function loadState() {
-            try {
-                const raw = localStorage.getItem(STORAGE_KEY);
-                if (!raw) {
-                    initDefaultState();
-                    saveState();
-                    return;
-                }
-                const parsed = JSON.parse(raw);
-                state = { ...state, ...parsed };
+        function buildDailyBatch(dateStr, excludeSet) {
+            const pool = WORDS.filter(w => !excludeSet.has(w.id)).map(w => w.id);
+            if (pool.length === 0) return [];
+            return seededShuffle(pool, dateStr).slice(0, DAILY_BATCH);
+        }
 
-                const today = getTodayStr();
+        // --- Чанковая запись и чтение из Telegram CloudStorage ---
+        function tgSetItem(key, value) {
+            return new Promise((resolve) => {
+                if (!tg || !tg.CloudStorage) return resolve(false);
+                try {
+                    tg.CloudStorage.setItem(key, String(value), (err) => resolve(!err));
+                } catch (_) {
+                    resolve(false);
+                }
+            });
+        }
+
+        function tgGetItems(keys) {
+            return new Promise((resolve) => {
+                if (!tg || !tg.CloudStorage || keys.length === 0) return resolve({});
+                try {
+                    tg.CloudStorage.getItems(keys, (err, values) => {
+                        if (err || !values) return resolve({});
+                        resolve(values);
+                    });
+                } catch (_) {
+                    resolve({});
+                }
+            });
+        }
+
+        function chunkArray(arr, size) {
+            const chunks = [];
+            for (let i = 0; i < arr.length; i += size) {
+                chunks.push(arr.slice(i, i + size));
+            }
+            return chunks;
+        }
+
+        async function saveToTelegramCloud() {
+            if (!tg || !tg.CloudStorage) return false;
+            try {
+                const sChunks = chunkArray(state.savedIds, CHUNK_SIZE);
+                const aChunks = chunkArray(state.archiveIds, CHUNK_SIZE);
+                const seenChunks = chunkArray(state.seenIds, CHUNK_SIZE);
+
+                const meta = {
+                    sLen: sChunks.length,
+                    aLen: aChunks.length,
+                    vLen: seenChunks.length,
+                    lastDate: state.lastDate,
+                    theme: state.theme,
+                    updatedAt: state.updatedAt
+                };
+
+                const tasks = [tgSetItem(`${TG_PREFIX}meta`, JSON.stringify(meta))];
+                sChunks.forEach((ch, idx) => tasks.push(tgSetItem(`${TG_PREFIX}s_${idx}`, JSON.stringify(ch))));
+                aChunks.forEach((ch, idx) => tasks.push(tgSetItem(`${TG_PREFIX}a_${idx}`, JSON.stringify(ch))));
+                seenChunks.forEach((ch, idx) => tasks.push(tgSetItem(`${TG_PREFIX}v_${idx}`, JSON.stringify(ch))));
+
+                const results = await Promise.all(tasks);
+                return results.every(Boolean);
+            } catch (_) {
+                return false;
+            }
+        }
+
+        async function loadFromTelegramCloud() {
+            if (!tg || !tg.CloudStorage) return null;
+            try {
+                const metaMap = await tgGetItems([`${TG_PREFIX}meta`]);
+                const rawMeta = metaMap[`${TG_PREFIX}meta`];
+                if (!rawMeta) return null;
+
+                const meta = JSON.parse(rawMeta);
+                const keysToFetch = [];
+                for (let i = 0; i < (meta.sLen || 0); i++) keysToFetch.push(`${TG_PREFIX}s_${i}`);
+                for (let i = 0; i < (meta.aLen || 0); i++) keysToFetch.push(`${TG_PREFIX}a_${i}`);
+                for (let i = 0; i < (meta.vLen || 0); i++) keysToFetch.push(`${TG_PREFIX}v_${i}`);
+
+                const dataMap = await tgGetItems(keysToFetch);
+                const savedIds = [];
+                const archiveIds = [];
+                const seenIds = [];
+
+                for (let i = 0; i < (meta.sLen || 0); i++) {
+                    if (dataMap[`${TG_PREFIX}s_${i}`]) savedIds.push(...JSON.parse(dataMap[`${TG_PREFIX}s_${i}`]));
+                }
+                for (let i = 0; i < (meta.aLen || 0); i++) {
+                    if (dataMap[`${TG_PREFIX}a_${i}`]) archiveIds.push(...JSON.parse(dataMap[`${TG_PREFIX}a_${i}`]));
+                }
+                for (let i = 0; i < (meta.vLen || 0); i++) {
+                    if (dataMap[`${TG_PREFIX}v_${i}`]) seenIds.push(...JSON.parse(dataMap[`${TG_PREFIX}v_${i}`]));
+                }
+
+                return {
+                    savedIds,
+                    archiveIds,
+                    seenIds,
+                    lastDate: meta.lastDate || '',
+                    theme: meta.theme || 'light',
+                    updatedAt: meta.updatedAt || 0
+                };
+            } catch (_) {
+                return null;
+            }
+        }
+
+        function setCloudStatus(isCloud) {
+            cloudReady = isCloud;
+            const dot = document.getElementById('cloud-dot');
+            const label = document.getElementById('cloud-label');
+            if (isCloud) {
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+                label.textContent = 'TG Облако';
+            } else {
+                dot.className = 'w-2 h-2 rounded-full bg-amber-500';
+                label.textContent = 'Локально';
+            }
+        }
+
+        async function loadState() {
+            let lsData = null;
+            try {
+                const raw = localStorage.getItem(LS_KEY);
+                if (raw) lsData = JSON.parse(raw);
+            } catch (_) {}
+
+            const tgData = await loadFromTelegramCloud();
+            const hasTgCloud = Boolean(tg && tg.CloudStorage);
+            setCloudStatus(hasTgCloud);
+
+            const candidates = [lsData, tgData].filter(Boolean);
+            const today = getTodayStr();
+
+            if (candidates.length === 0) {
+                state.savedIds = [];
+                state.archiveIds = [];
+                state.seenIds = [];
+                state.lastDate = today;
+                state.theme = (tg && tg.colorScheme === 'dark') ? 'dark' : 'light';
+                state.deckIds = buildDailyBatch(today, new Set());
+                state.updatedAt = Date.now();
+            } else {
+                candidates.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+                const best = candidates[0];
+                state.savedIds = Array.isArray(best.savedIds) ? best.savedIds : [];
+                state.archiveIds = Array.isArray(best.archiveIds) ? best.archiveIds : [];
+                state.seenIds = Array.isArray(best.seenIds) ? best.seenIds : [];
+                state.theme = best.theme || 'light';
+                state.lastDate = best.lastDate || '';
+
+                const exclude = new Set([...state.savedIds, ...state.archiveIds]);
+
                 if (state.lastDate !== today) {
-                    state.todayCount = 0;
+                    state.deckIds = buildDailyBatch(today, exclude);
                     state.lastDate = today;
+                } else if (Array.isArray(best.deckIds) && best.deckIds.length > 0) {
+                    state.deckIds = best.deckIds.filter(id => !exclude.has(id));
+                } else {
+                    state.deckIds = buildDailyBatch(today, exclude);
                 }
-            } catch (err) {
-                initDefaultState();
             }
+
             applyTheme();
-            updateBadges();
+            await saveState();
         }
 
-        function saveState() {
+        async function saveState() {
+            state.updatedAt = Date.now();
             try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-            } catch (err) {
-                console.warn('Storage error:', err);
+                localStorage.setItem(LS_KEY, JSON.stringify(state));
+            } catch (_) {}
+
+            if (tg && tg.CloudStorage) {
+                const ok = await saveToTelegramCloud();
+                setCloudStatus(ok);
             }
-            updateBadges();
+            updateUIStats();
         }
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden') {
+                saveState();
+            }
+        });
 
         function getWordById(id) {
             return WORDS.find(w => w.id === id);
         }
 
         // =========================================================================
-        // 3. ОТРИСОВКА СТОПКИ КАРТОЧЕК И ТИНДЕР-СВАЙПЫ (POINTER EVENTS)
+        // 3. СТОПКА КАРТОЧЕК, ТИНДЕР-СВАЙПЫ И ПОП-АП КАЖДЫЕ 15 СЛОВ
         // =========================================================================
         function renderDeck(animatePop = false) {
             const cardEl = document.getElementById('active-swipe-card');
             const nextEl = document.getElementById('next-card-preview');
             const emptyEl = document.getElementById('deck-empty-card');
             const controlsEl = document.getElementById('swipe-controls-bar');
-            const remainingLabel = document.getElementById('deck-remaining-label');
             const undoBtn = document.getElementById('undo-btn');
 
             undoBtn.disabled = historyStack.length === 0;
-            remainingLabel.textContent = `Осталось: ${state.deckIds.length}`;
+            updateUIStats();
+
+            const unseenTotal = WORDS.filter(w => !state.savedIds.includes(w.id) && !state.archiveIds.includes(w.id)).length;
 
             if (state.deckIds.length === 0) {
                 cardEl.classList.add('hidden');
                 nextEl.classList.add('hidden');
                 controlsEl.classList.add('hidden');
                 emptyEl.classList.remove('hidden');
+
+                const loadMoreBtn = document.getElementById('load-more-btn');
+                const titleEl = document.getElementById('empty-deck-title');
+                const descEl = document.getElementById('empty-deck-desc');
+
+                if (unseenTotal > 0) {
+                    titleEl.textContent = 'Подборка дня пройдена!';
+                    descEl.textContent = `Завтра откроются новые слова. В базе осталось ещё ${pluralWords(unseenTotal)} — можно догрузить прямо сейчас.`;
+                    loadMoreBtn.classList.remove('hidden');
+                    loadMoreBtn.textContent = `Догрузить ещё ${Math.min(DAILY_BATCH, unseenTotal)} слов`;
+                } else {
+                    titleEl.textContent = 'Все 220 слов разобраны!';
+                    descEl.textContent = 'Отличный результат! Все слова рассортированы по Словнику и Архиву. Закрепи их в «Ревью».';
+                    loadMoreBtn.classList.add('hidden');
+                }
                 return;
             }
 
@@ -701,7 +906,6 @@
             cardEl.classList.remove('hidden');
             controlsEl.classList.remove('hidden');
 
-            // Сброс трансформации верхней карточки
             cardEl.style.transition = 'none';
             cardEl.style.transform = 'translate3d(0, 0, 0) rotate(0deg)';
             cardEl.style.opacity = '1';
@@ -716,23 +920,35 @@
 
             const topWord = getWordById(state.deckIds[0]);
             if (topWord) {
-                document.getElementById('card-pos').textContent = topWord.pos;
-                document.getElementById('card-tag').textContent = topWord.tag;
+                document.getElementById('card-badge').textContent = `${topWord.pos} · ${topWord.tag}`;
+                document.getElementById('card-num-tag').textContent = `#${topWord.id}`;
                 document.getElementById('card-word').textContent = topWord.word;
                 document.getElementById('card-definition').textContent = topWord.def;
                 document.getElementById('card-example').textContent = topWord.ex;
             }
 
-            // Следующая карточка в стопке (видна снизу)
             if (state.deckIds.length > 1) {
                 const secondWord = getWordById(state.deckIds[1]);
                 nextEl.classList.remove('hidden');
                 nextEl.style.transform = 'scale(0.96) translateY(8px)';
-                document.getElementById('next-card-tag').textContent = secondWord.tag;
+                document.getElementById('next-card-meta').textContent = `${secondWord.pos} · ${secondWord.tag}`;
                 document.getElementById('next-card-word').textContent = secondWord.word;
             } else {
                 nextEl.classList.add('hidden');
             }
+        }
+
+        function loadMoreWords() {
+            const exclude = new Set([...state.savedIds, ...state.archiveIds, ...state.deckIds]);
+            const extra = buildDailyBatch(`${getTodayStr()}_${Date.now()}`, exclude);
+            if (extra.length === 0) {
+                showToast('Все слова из базы уже разобраны!', 'neutral');
+                return;
+            }
+            state.deckIds = [...state.deckIds, ...extra];
+            saveState();
+            renderDeck(true);
+            showToast(`Догружено ${pluralWords(extra.length)}`, 'emerald');
         }
 
         function triggerSwipe(direction) {
@@ -745,18 +961,13 @@
             const stampLeft = document.getElementById('stamp-left');
 
             const isRight = direction === 'right';
-            if (isRight) {
-                stampRight.style.opacity = '1';
-                stampLeft.style.opacity = '0';
-            } else {
-                stampLeft.style.opacity = '1';
-                stampRight.style.opacity = '0';
-            }
+            stampRight.style.opacity = isRight ? '1' : '0';
+            stampLeft.style.opacity = isRight ? '0' : '1';
 
-            cardEl.style.transition = 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease';
+            cardEl.style.transition = 'transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease';
             cardEl.style.transform = isRight
-                ? 'translate3d(135%, 24px, 0) rotate(16deg)'
-                : 'translate3d(-135%, 24px, 0) rotate(-16deg)';
+                ? 'translate3d(135%, 22px, 0) rotate(16deg)'
+                : 'translate3d(-135%, 22px, 0) rotate(-16deg)';
             cardEl.style.opacity = '0';
 
             if (!nextEl.classList.contains('hidden')) {
@@ -768,60 +979,52 @@
 
             setTimeout(() => {
                 state.deckIds.shift();
-                state.todayCount += 1;
+                sessionSwipedCount += 1;
 
-                historyStack.push({
-                    wordId,
-                    direction
-                });
+                if (!state.seenIds.includes(wordId)) state.seenIds.push(wordId);
+                if (!sessionSeenIds.includes(wordId)) sessionSeenIds.unshift(wordId);
+
+                historyStack.push({ wordId, direction });
 
                 if (isRight) {
                     state.archiveIds = state.archiveIds.filter(id => id !== wordId);
-                    if (!state.slovnikIds.includes(wordId)) {
-                        state.slovnikIds.unshift(wordId);
+                    if (!state.savedIds.includes(wordId)) {
+                        state.savedIds.unshift(wordId);
                     }
-                    showToast(`«${wordObj.plain}» → в Словник`, 'emerald');
+                    showToast(`«${wordObj.word}» → в Словник`, 'emerald');
                 } else {
-                    state.slovnikIds = state.slovnikIds.filter(id => id !== wordId);
+                    state.savedIds = state.savedIds.filter(id => id !== wordId);
                     if (!state.archiveIds.includes(wordId)) {
                         state.archiveIds.unshift(wordId);
                     }
-                    showToast(`«${wordObj.plain}» → в Архив`, 'amber');
+                    showToast(`«${wordObj.word}» → в Архив`, 'amber');
                 }
 
                 saveState();
                 isAnimating = false;
                 renderDeck(false);
-            }, 240);
+
+                // Показываем свайпаемый поп-ап после каждых 15 слов
+                if (sessionSwipedCount > 0 && sessionSwipedCount % 15 === 0) {
+                    openMilestonePopup(sessionSwipedCount);
+                }
+            }, 220);
         }
 
         function undoLastAction() {
             if (isAnimating || historyStack.length === 0) return;
 
             const last = historyStack.pop();
-            state.slovnikIds = state.slovnikIds.filter(id => id !== last.wordId);
+            state.savedIds = state.savedIds.filter(id => id !== last.wordId);
             state.archiveIds = state.archiveIds.filter(id => id !== last.wordId);
             state.deckIds.unshift(last.wordId);
-            state.todayCount = Math.max(0, state.todayCount - 1);
+            sessionSwipedCount = Math.max(0, sessionSwipedCount - 1);
 
             saveState();
             renderDeck(true);
             showToast('Карточка возвращена в стопку', 'neutral');
         }
 
-        function resetDeckOnly() {
-            const usedIds = new Set([...state.slovnikIds, ...state.archiveIds]);
-            let fresh = WORDS.filter(w => !usedIds.has(w.id)).map(w => w.id);
-            if (fresh.length === 0) {
-                fresh = WORDS.map(w => w.id);
-            }
-            state.deckIds = fresh;
-            historyStack = [];
-            saveState();
-            renderDeck(true);
-        }
-
-        // Настройка физического перетаскивания карточки пальцем (Pointer Events)
         function setupPointerSwipe() {
             const cardEl = document.getElementById('active-swipe-card');
             const nextEl = document.getElementById('next-card-preview');
@@ -832,36 +1035,31 @@
             let startX = 0;
             let startY = 0;
             let currentX = 0;
-            let currentY = 0;
 
             cardEl.addEventListener('pointerdown', (e) => {
                 if (isAnimating || state.deckIds.length === 0) return;
                 if (e.target.closest('button')) return;
-
                 isDragging = true;
                 startX = e.clientX;
                 startY = e.clientY;
                 currentX = 0;
-                currentY = 0;
-
                 cardEl.setPointerCapture(e.pointerId);
                 cardEl.style.transition = 'none';
             });
 
             cardEl.addEventListener('pointermove', (e) => {
                 if (!isDragging) return;
-
                 currentX = e.clientX - startX;
-                currentY = (e.clientY - startY) * 0.25;
+                const currentY = (e.clientY - startY) * 0.22;
                 const rotate = currentX * 0.055;
 
                 cardEl.style.transform = `translate3d(${currentX}px, ${currentY}px, 0) rotate(${rotate}deg)`;
 
-                const progress = Math.min(1, Math.abs(currentX) / 95);
-                if (currentX > 12) {
+                const progress = Math.min(1, Math.abs(currentX) / 85);
+                if (currentX > 10) {
                     stampRight.style.opacity = String(progress);
                     stampLeft.style.opacity = '0';
-                } else if (currentX < -12) {
+                } else if (currentX < -10) {
                     stampLeft.style.opacity = String(progress);
                     stampRight.style.opacity = '0';
                 } else {
@@ -870,67 +1068,120 @@
                 }
 
                 if (!nextEl.classList.contains('hidden')) {
-                    const nextScale = 0.96 + 0.04 * progress;
-                    const nextY = 8 - 8 * progress;
-                    nextEl.style.transform = `scale(${nextScale}) translateY(${nextY}px)`;
+                    const s = 0.96 + 0.04 * progress;
+                    const y = 8 - 8 * progress;
+                    nextEl.style.transform = `scale(${s}) translateY(${y}px)`;
                 }
             });
 
-            const handlePointerEnd = (e) => {
+            const onEnd = (e) => {
                 if (!isDragging) return;
                 isDragging = false;
+                try { cardEl.releasePointerCapture(e.pointerId); } catch (_) {}
 
-                try {
-                    cardEl.releasePointerCapture(e.pointerId);
-                } catch (_) {}
-
-                const threshold = 85;
-                if (currentX > threshold) {
+                if (currentX > 85) {
                     triggerSwipe('right');
-                } else if (currentX < -threshold) {
+                } else if (currentX < -85) {
                     triggerSwipe('left');
                 } else {
-                    // Плавный возврат карточки на место
-                    cardEl.style.transition = 'transform 0.26s cubic-bezier(0.16, 1, 0.3, 1)';
+                    cardEl.style.transition = 'transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)';
                     cardEl.style.transform = 'translate3d(0, 0, 0) rotate(0deg)';
                     stampRight.style.opacity = '0';
                     stampLeft.style.opacity = '0';
-
                     if (!nextEl.classList.contains('hidden')) {
                         nextEl.style.transform = 'scale(0.96) translateY(8px)';
                     }
                 }
             };
 
-            cardEl.addEventListener('pointerup', handlePointerEnd);
-            cardEl.addEventListener('pointercancel', handlePointerEnd);
+            cardEl.addEventListener('pointerup', onEnd);
+            cardEl.addEventListener('pointercancel', onEnd);
         }
 
-        function speakText(text) {
-            if (!('speechSynthesis' in window)) return;
-            window.speechSynthesis.cancel();
-            const utter = new SpeechSynthesisUtterance(text);
-            utter.lang = 'ru-RU';
-            utter.rate = 0.92;
-            window.speechSynthesis.speak(utter);
+        // --- Свайпаемый поп-ап после каждых 15 слов ---
+        function openMilestonePopup(count) {
+            const overlay = document.getElementById('milestone-overlay');
+            const card = document.getElementById('milestone-swipe-card');
+            document.getElementById('milestone-title').textContent = `Прошёл ${pluralWords(count)}!`;
+            card.style.transition = 'none';
+            card.style.transform = 'translate3d(0, 0, 0) rotate(0deg)';
+            card.style.opacity = '1';
+            overlay.classList.remove('hidden');
         }
 
-        function speakActiveWord(e) {
-            if (e) e.stopPropagation();
-            const w = getWordById(state.deckIds[0]);
-            if (w) speakText(w.plain);
+        function closeMilestonePopup(dir = null) {
+            const overlay = document.getElementById('milestone-overlay');
+            const card = document.getElementById('milestone-swipe-card');
+
+            if (dir) {
+                card.style.transition = 'transform 0.24s ease, opacity 0.2s ease';
+                card.style.transform = dir === 'right'
+                    ? 'translate3d(130%, 10px, 0) rotate(14deg)'
+                    : 'translate3d(-130%, 10px, 0) rotate(-14deg)';
+                card.style.opacity = '0';
+                setTimeout(() => overlay.classList.add('hidden'), 210);
+            } else {
+                overlay.classList.add('hidden');
+            }
+        }
+
+        function acceptMilestoneReview() {
+            closeMilestonePopup(null);
+            switchTab('review');
+        }
+
+        function setupMilestoneSwipe() {
+            const card = document.getElementById('milestone-swipe-card');
+            let dragging = false;
+            let startX = 0;
+            let deltaX = 0;
+
+            card.addEventListener('pointerdown', (e) => {
+                if (e.target.closest('button')) return;
+                dragging = true;
+                startX = e.clientX;
+                deltaX = 0;
+                card.setPointerCapture(e.pointerId);
+                card.style.transition = 'none';
+            });
+
+            card.addEventListener('pointermove', (e) => {
+                if (!dragging) return;
+                deltaX = e.clientX - startX;
+                card.style.transform = `translate3d(${deltaX}px, 0, 0) rotate(${deltaX * 0.045}deg)`;
+                card.style.opacity = String(Math.max(0.35, 1 - Math.abs(deltaX) / 260));
+            });
+
+            const finish = (e) => {
+                if (!dragging) return;
+                dragging = false;
+                try { card.releasePointerCapture(e.pointerId); } catch (_) {}
+
+                if (deltaX > 75) {
+                    closeMilestonePopup('right');
+                } else if (deltaX < -75) {
+                    closeMilestonePopup('left');
+                } else {
+                    card.style.transition = 'transform 0.22s ease, opacity 0.2s ease';
+                    card.style.transform = 'translate3d(0, 0, 0) rotate(0deg)';
+                    card.style.opacity = '1';
+                }
+            };
+
+            card.addEventListener('pointerup', finish);
+            card.addEventListener('pointercancel', finish);
         }
 
         // =========================================================================
-        // 4. ВКЛАДКИ «СЛОВНИК» И «АРХИВ»
+        // 4. СЛОВНИК, АРХИВ И БЭКАП
         // =========================================================================
         function renderSlovnikList() {
             const listEl = document.getElementById('slovnik-list');
             const emptyEl = document.getElementById('slovnik-empty');
             const pillEl = document.getElementById('slovnik-total-pill');
-            const query = (document.getElementById('slovnik-search').value || '').trim().toLowerCase();
+            const q = (document.getElementById('slovnik-search').value || '').trim().toLowerCase();
 
-            const words = state.slovnikIds.map(getWordById).filter(Boolean);
+            const words = state.savedIds.map(getWordById).filter(Boolean);
             pillEl.textContent = pluralWords(words.length);
 
             if (words.length === 0) {
@@ -940,8 +1191,8 @@
             }
             emptyEl.classList.add('hidden');
 
-            const filtered = query
-                ? words.filter(w => w.plain.toLowerCase().includes(query) || w.def.toLowerCase().includes(query))
+            const filtered = q
+                ? words.filter(w => stripAccent(w.word).toLowerCase().includes(q) || w.def.toLowerCase().includes(q))
                 : words;
 
             if (filtered.length === 0) {
@@ -951,34 +1202,25 @@
 
             listEl.innerHTML = filtered.map(w => `
                 <div class="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 flex flex-col gap-2">
-                    <div class="flex items-start justify-between gap-2">
-                        <div>
-                            <div class="flex items-center gap-1.5 mb-0.5">
-                                <span class="text-[11px] font-semibold text-zinc-400">${w.pos}</span>
-                                <span class="text-zinc-300 dark:text-zinc-700">•</span>
-                                <span class="text-[11px] font-medium text-zinc-400">${w.tag}</span>
-                            </div>
-                            <h3 class="text-lg font-extrabold tracking-tight text-zinc-900 dark:text-white">${w.word}</h3>
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] font-semibold text-zinc-400">${w.pos} · ${w.tag}</span>
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="moveSlovnikToArchive(${w.id})" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 transition">
+                                В архив
+                            </button>
+                            <button type="button" onclick="removeFromSlovnik(${w.id})" class="px-2 py-1 rounded-lg text-[11px] font-medium text-zinc-400 hover:text-red-500 transition">
+                                Удалить
+                            </button>
                         </div>
-                        <button type="button" onclick="speakText('${w.plain}')" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 flex items-center justify-center active:scale-90 transition" aria-label="Озвучить">
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg>
-                        </button>
                     </div>
+                    <h3 class="text-lg font-extrabold tracking-tight text-zinc-900 dark:text-white">${w.word}</h3>
                     <p class="text-sm text-zinc-600 dark:text-zinc-300 leading-snug">${w.def}</p>
-                    <div class="flex items-center justify-end gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800/80">
-                        <button type="button" onclick="moveSlovnikToArchive(${w.id})" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 transition">
-                            В архив
-                        </button>
-                        <button type="button" onclick="removeFromSlovnik(${w.id})" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-red-500 transition">
-                            Удалить
-                        </button>
-                    </div>
                 </div>
             `).join('');
         }
 
         function moveSlovnikToArchive(id) {
-            state.slovnikIds = state.slovnikIds.filter(item => item !== id);
+            state.savedIds = state.savedIds.filter(item => item !== id);
             if (!state.archiveIds.includes(id)) state.archiveIds.unshift(id);
             saveState();
             renderSlovnikList();
@@ -986,7 +1228,7 @@
         }
 
         function removeFromSlovnik(id) {
-            state.slovnikIds = state.slovnikIds.filter(item => item !== id);
+            state.savedIds = state.savedIds.filter(item => item !== id);
             saveState();
             renderSlovnikList();
             showToast('Удалено из Словника', 'neutral');
@@ -996,6 +1238,7 @@
             const listEl = document.getElementById('archive-list');
             const emptyEl = document.getElementById('archive-empty');
             const pillEl = document.getElementById('archive-total-pill');
+            const q = (document.getElementById('archive-search').value || '').trim().toLowerCase();
 
             const words = state.archiveIds.map(getWordById).filter(Boolean);
             pillEl.textContent = pluralWords(words.length);
@@ -1007,105 +1250,207 @@
             }
             emptyEl.classList.add('hidden');
 
-            listEl.innerHTML = words.map(w => `
+            const filtered = q
+                ? words.filter(w => stripAccent(w.word).toLowerCase().includes(q) || w.def.toLowerCase().includes(q))
+                : words;
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = `<p class="text-center text-xs text-zinc-400 py-8">Ничего не найдено</p>`;
+                return;
+            }
+
+            listEl.innerHTML = filtered.map(w => `
                 <div class="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between gap-3">
                     <div class="min-w-0">
                         <h3 class="text-base font-extrabold tracking-tight text-zinc-900 dark:text-white truncate">${w.word}</h3>
                         <p class="text-xs text-zinc-500 dark:text-zinc-400 line-clamp-2 mt-0.5 leading-snug">${w.def}</p>
                     </div>
-                    <button type="button" onclick="moveArchiveToSlovnik(${w.id})" class="shrink-0 h-9 px-3 rounded-xl bg-emerald-600 text-white text-xs font-semibold active:scale-95 transition">
-                        + В словник
-                    </button>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" onclick="moveArchiveToSlovnik(${w.id})" class="h-9 px-3 rounded-xl bg-emerald-600 text-white text-xs font-semibold active:scale-95 transition">
+                            + В словник
+                        </button>
+                        <button type="button" onclick="removeFromArchive(${w.id})" class="w-8 h-9 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-400 hover:text-red-500 text-xs flex items-center justify-center transition" aria-label="Удалить">
+                            ✕
+                        </button>
+                    </div>
                 </div>
             `).join('');
         }
 
         function moveArchiveToSlovnik(id) {
             state.archiveIds = state.archiveIds.filter(item => item !== id);
-            if (!state.slovnikIds.includes(id)) state.slovnikIds.unshift(id);
+            if (!state.savedIds.includes(id)) state.savedIds.unshift(id);
             saveState();
             renderArchiveList();
             showToast('Добавлено в Словник ✓', 'emerald');
         }
 
+        function removeFromArchive(id) {
+            state.archiveIds = state.archiveIds.filter(item => item !== id);
+            saveState();
+            renderArchiveList();
+            showToast('Удалено из Архива', 'neutral');
+        }
+
+        // --- Модалка бэкапа ---
+        function openBackupModal() {
+            const area = document.getElementById('backup-json-area');
+            area.value = JSON.stringify({
+                savedIds: state.savedIds,
+                archiveIds: state.archiveIds
+            });
+            document.getElementById('backup-modal').classList.remove('hidden');
+        }
+
+        function closeBackupModal() {
+            document.getElementById('backup-modal').classList.add('hidden');
+        }
+
+        function copyBackupJson() {
+            const area = document.getElementById('backup-json-area');
+            area.select();
+            try {
+                document.execCommand('copy');
+                showToast('Код бэкапа скопирован!', 'emerald');
+            } catch (_) {
+                showToast('Не удалось скопировать', 'amber');
+            }
+        }
+
+        function restoreBackupJson() {
+            const area = document.getElementById('backup-json-area');
+            try {
+                const parsed = JSON.parse((area.value || '').trim());
+                if (!Array.isArray(parsed.savedIds) || !Array.isArray(parsed.archiveIds)) {
+                    throw new Error('Bad JSON');
+                }
+                const validIds = new Set(WORDS.map(w => w.id));
+                state.savedIds = parsed.savedIds.filter(id => validIds.has(id));
+                state.archiveIds = parsed.archiveIds.filter(id => validIds.has(id) && !state.savedIds.includes(id));
+
+                const exclude = new Set([...state.savedIds, ...state.archiveIds]);
+                state.deckIds = buildDailyBatch(getTodayStr(), exclude);
+
+                saveState();
+                closeBackupModal();
+                if (currentTab === 'cards') renderDeck(true);
+                if (currentTab === 'slovnik') renderSlovnikList();
+                if (currentTab === 'archive') renderArchiveList();
+                showToast('Прогресс успешно восстановлен!', 'emerald');
+            } catch (_) {
+                showToast('Ошибка: неверный формат JSON', 'amber');
+            }
+        }
+
         // =========================================================================
-        // 5. ВКЛАДКА «РЕВЬЮ» (ТРЕНИРОВКА ПАМЯТИ ПО СЛОВНИКУ)
+        // 5. ИНТЕРАКТИВНОЕ РЕВЬЮ (КВИЗ НА 4 ВАРИАНТА ОТВЕТА)
         // =========================================================================
         function startReviewSession() {
-            let pool = state.slovnikIds.map(getWordById).filter(Boolean);
-            if (pool.length < 5) {
-                const extra = WORDS.filter(w => !pool.some(p => p.id === w.id)).slice(0, 5 - pool.length);
+            // Собираем пул из Словника + просмотренных за сессию слов
+            const priorityIds = [...new Set([...state.savedIds, ...sessionSeenIds])];
+            let pool = priorityIds.map(getWordById).filter(Boolean);
+
+            if (pool.length < 4) {
+                const extra = WORDS.filter(w => !pool.some(p => p.id === w.id))
+                    .sort(() => Math.random() - 0.5)
+                    .slice(0, 8 - pool.length);
                 pool = [...pool, ...extra];
             } else {
                 pool = [...pool].sort(() => Math.random() - 0.5).slice(0, 8);
             }
 
-            reviewQueue = pool;
-            reviewTotal = pool.length;
-            reviewRemembered = 0;
+            reviewQuestions = pool.map(target => {
+                // Подбираем 3 отвлекающих варианта желательно той же части речи
+                const samePos = WORDS.filter(w => w.id !== target.id && w.pos === target.pos);
+                const otherWords = WORDS.filter(w => w.id !== target.id && w.pos !== target.pos);
+                const distractors = [
+                    ...samePos.sort(() => Math.random() - 0.5),
+                    ...otherWords.sort(() => Math.random() - 0.5)
+                ].slice(0, 3);
 
-            document.getElementById('review-session-box').classList.remove('hidden');
+                const options = [
+                    { text: target.def, correct: true },
+                    ...distractors.map(d => ({ text: d.def, correct: false }))
+                ].sort(() => Math.random() - 0.5);
+
+                return { wordObj: target, options };
+            });
+
+            reviewIndex = 0;
+            reviewScore = 0;
+
+            document.getElementById('review-quiz-box').classList.remove('hidden');
             document.getElementById('review-summary-box').classList.add('hidden');
-            renderReviewCard();
+            renderReviewQuestion();
         }
 
-        function renderReviewCard() {
-            if (reviewQueue.length === 0) {
+        function renderReviewQuestion() {
+            if (reviewIndex >= reviewQuestions.length) {
                 showReviewSummary();
                 return;
             }
 
-            reviewRevealed = false;
-            const current = reviewQueue[0];
-            const completed = reviewTotal - reviewQueue.length;
+            reviewAnswered = false;
+            const q = reviewQuestions[reviewIndex];
+            const total = reviewQuestions.length;
 
-            document.getElementById('review-progress-text').textContent = `${completed + 1} / ${reviewTotal}`;
-            document.getElementById('review-progress-bar').style.width = `${((completed + 1) / reviewTotal) * 100}%`;
+            document.getElementById('review-progress-text').textContent = `${reviewIndex + 1} / ${total}`;
+            document.getElementById('review-progress-bar').style.width = `${((reviewIndex + 1) / total) * 100}%`;
 
-            document.getElementById('review-card-tag').textContent = current.tag;
-            document.getElementById('review-word-title').textContent = current.word;
-            document.getElementById('review-word-def').textContent = current.def;
-            document.getElementById('review-word-ex').textContent = current.ex;
+            document.getElementById('review-word-meta').textContent = `${q.wordObj.pos} · ${q.wordObj.tag}`;
+            document.getElementById('review-word-title').textContent = q.wordObj.word;
 
-            document.getElementById('review-answer-area').classList.add('hidden');
-            document.getElementById('review-tap-hint').classList.remove('hidden');
-            document.getElementById('review-reveal-btn').classList.remove('hidden');
-            document.getElementById('review-grade-btns').classList.add('hidden');
+            document.getElementById('review-feedback-box').classList.add('hidden');
+            document.getElementById('review-next-btn').classList.add('hidden');
+
+            const optionsList = document.getElementById('review-options-list');
+            optionsList.innerHTML = q.options.map((opt, idx) => `
+                <button type="button" id="rev-opt-${idx}" onclick="selectReviewOption(${idx})" class="w-full text-left p-3.5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 text-[13.5px] leading-snug font-medium text-zinc-700 dark:text-zinc-200 active:scale-[0.99] transition">
+                    ${opt.text}
+                </button>
+            `).join('');
         }
 
-        function revealReviewAnswer() {
-            if (reviewRevealed || reviewQueue.length === 0) return;
-            reviewRevealed = true;
+        function selectReviewOption(chosenIdx) {
+            if (reviewAnswered) return;
+            reviewAnswered = true;
 
-            document.getElementById('review-answer-area').classList.remove('hidden');
-            document.getElementById('review-tap-hint').classList.add('hidden');
-            document.getElementById('review-reveal-btn').classList.add('hidden');
-            document.getElementById('review-grade-btns').classList.remove('hidden');
-        }
-
-        function gradeReviewCard(remembered) {
-            if (reviewQueue.length === 0) return;
-            const card = reviewQueue.shift();
-
-            if (remembered) {
-                reviewRemembered += 1;
-            } else {
-                // Возвращаем карточку в конец текущей сессии для закрепления
-                reviewQueue.push(card);
+            const q = reviewQuestions[reviewIndex];
+            const chosenOpt = q.options[chosenIdx];
+            if (chosenOpt.correct) {
+                reviewScore += 1;
             }
-            renderReviewCard();
+
+            q.options.forEach((opt, idx) => {
+                const btn = document.getElementById(`rev-opt-${idx}`);
+                btn.disabled = true;
+                if (opt.correct) {
+                    btn.className = "w-full text-left p-3.5 rounded-2xl bg-emerald-500/15 border-2 border-emerald-500 text-[13.5px] leading-snug font-semibold text-emerald-800 dark:text-emerald-300 transition";
+                } else if (idx === chosenIdx) {
+                    btn.className = "w-full text-left p-3.5 rounded-2xl bg-red-500/15 border-2 border-red-500 text-[13.5px] leading-snug font-medium text-red-700 dark:text-red-300 transition";
+                } else {
+                    btn.className = "w-full text-left p-3.5 rounded-2xl bg-white/50 dark:bg-zinc-900/50 border border-zinc-200/50 dark:border-zinc-800/50 text-[13.5px] leading-snug text-zinc-400 dark:text-zinc-600 transition";
+                }
+            });
+
+            document.getElementById('review-feedback-example').textContent = q.wordObj.ex;
+            document.getElementById('review-feedback-box').classList.remove('hidden');
+
+            const nextBtn = document.getElementById('review-next-btn');
+            nextBtn.textContent = (reviewIndex + 1 === reviewQuestions.length) ? 'Показать результат' : 'Дальше →';
+            nextBtn.classList.remove('hidden');
+        }
+
+        function nextReviewQuestion() {
+            reviewIndex += 1;
+            renderReviewQuestion();
         }
 
         function showReviewSummary() {
-            document.getElementById('review-session-box').classList.add('hidden');
+            document.getElementById('review-quiz-box').classList.add('hidden');
             document.getElementById('review-summary-box').classList.remove('hidden');
             document.getElementById('review-summary-stats').textContent =
-                `Отличная тренировка! Все ${reviewTotal} слов успешно пройдены.`;
-        }
-
-        function speakReviewWord(e) {
-            if (e) e.stopPropagation();
-            if (reviewQueue.length > 0) speakText(reviewQueue[0].plain);
+                `Ты угадал с первого раза ${reviewScore} из ${reviewQuestions.length} слов.`;
         }
 
         // =========================================================================
@@ -1127,13 +1472,7 @@
                 }
             });
 
-            const subtitles = {
-                cards: 'Свайпай слова',
-                slovnik: 'Твоя коллекция',
-                archive: 'Пропущенные слова',
-                review: 'Проверка памяти'
-            };
-            document.getElementById('header-subtitle').textContent = subtitles[tab];
+            updateUIStats();
 
             if (tab === 'cards') renderDeck(false);
             if (tab === 'slovnik') renderSlovnikList();
@@ -1141,10 +1480,15 @@
             if (tab === 'review') startReviewSession();
         }
 
-        function updateBadges() {
-            document.getElementById('daily-counter').textContent = state.todayCount;
-            document.getElementById('badge-slovnik').textContent = state.slovnikIds.length;
+        function updateUIStats() {
+            document.getElementById('badge-slovnik').textContent = state.savedIds.length;
             document.getElementById('badge-archive').textContent = state.archiveIds.length;
+            document.getElementById('session-swiped-pill').textContent = `Просмотрено: ${sessionSwipedCount}`;
+
+            const remaining = state.deckIds.length;
+            const totalInBatch = Math.max(DAILY_BATCH, remaining);
+            const currentPos = remaining > 0 ? (totalInBatch - remaining + 1) : totalInBatch;
+            document.getElementById('header-deck-progress').textContent = `${Math.min(currentPos, totalInBatch)} / ${totalInBatch}`;
         }
 
         function toggleTheme() {
@@ -1158,11 +1502,15 @@
             const meta = document.querySelector('meta[name="theme-color"]');
             if (state.theme === 'dark') {
                 html.classList.add('dark');
-                if (meta) meta.setAttribute('content', '#0D0D0F');
+                if (meta) meta.setAttribute('content', '#0B0B0E');
             } else {
                 html.classList.remove('dark');
                 if (meta) meta.setAttribute('content', '#FAFAFA');
             }
+        }
+
+        function stripAccent(str) {
+            return str.replace(/\u0301/g, '');
         }
 
         function pluralWords(n) {
@@ -1194,21 +1542,20 @@
 
             toastTimer = setTimeout(() => {
                 box.innerHTML = '';
-            }, 1800);
+            }, 1650);
         }
 
-        // Поддержка стрелок клавиатуры на ПК
         document.addEventListener('keydown', (e) => {
             if (currentTab !== 'cards') return;
-            if (e.target && e.target.tagName === 'INPUT') return;
+            if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
             if (e.key === 'ArrowRight') triggerSwipe('right');
             if (e.key === 'ArrowLeft') triggerSwipe('left');
         });
 
-        // Инициализация
-        window.addEventListener('DOMContentLoaded', () => {
-            loadState();
+        window.addEventListener('DOMContentLoaded', async () => {
             setupPointerSwipe();
+            setupMilestoneSwipe();
+            await loadState();
             switchTab('cards');
         });
     </script>
